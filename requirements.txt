@@ -1,0 +1,10 @@
+PySide6-Essentials>=6.7
+Pygments>=2.17
+Markdown>=3.5
+pathspec>=0.12
+Pillow>=10.4
+pillow-heif>=0.18
+pypdfium2>=4.30
+pypdf>=5.0
+websocket-client>=1.6
+pywin32>=306; sys_platform == "win32"
