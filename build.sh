@@ -51,10 +51,14 @@ mc_say "Собираю программу $VER (пара минут)..."
 if [ "$OS" = "Darwin" ]; then
   APP="$DIST/MultiConverter.app"
   PLIST="$APP/Contents/Info.plist"
-  plutil -replace CFBundleShortVersionString -string "$VER" "$PLIST"
-  plutil -replace CFBundleVersion -string "$VER" "$PLIST"
-  plutil -replace NSHumanReadableCopyright -string "Made by Vladislav" "$PLIST"
-  plutil -replace NSHighResolutionCapable -bool true "$PLIST"
+  [ -d "$APP" ] || mc_fail "PyInstaller не создал MultiConverter.app"
+  # Правки Info.plist не критичны: если какая-то не прошла, программа всё равно соберётся
+  plutil -replace CFBundleShortVersionString -string "$VER" "$PLIST" >>"$MC_LOG" 2>&1 || true
+  plutil -replace CFBundleVersion -string "$VER" "$PLIST" >>"$MC_LOG" 2>&1 || true
+  plutil -replace NSHumanReadableCopyright -string "Made by Vladislav" "$PLIST" >>"$MC_LOG" 2>&1 || true
+  plutil -replace NSHighResolutionCapable -bool true "$PLIST" >>"$MC_LOG" 2>&1 || true
+  # Файлы и папки можно бросать на значок в Dock и открывать через «Открыть в программе»
+  plutil -replace CFBundleDocumentTypes -json '[{"CFBundleTypeName":"Files and folders","CFBundleTypeRole":"Viewer","LSHandlerRank":"Alternate","LSItemContentTypes":["public.item","public.folder"]}]' "$PLIST" >>"$MC_LOG" 2>&1 || true
   # После правки Info.plist подпись нужно обновить (локальная, без сертификата)
   codesign --force --deep --sign - "$APP" >>"$MC_LOG" 2>&1 || true
 
@@ -76,7 +80,20 @@ if [ "$OS" = "Darwin" ]; then
 
   echo
   mc_say "Готово! MultiConverter $VER — в Launchpad и в ~/Applications."
-  [ -f "$DMG" ] && mc_say "Для другого Mac ($ARCH): $DMG"
+  if [ -f "$DMG" ]; then mc_say "Для другого Mac ($ARCH): $DMG"; fi
+  HAVE_BROWSER=""
+  for b in "Google Chrome" "Microsoft Edge" "Chromium" "Brave Browser" "Google Chrome Canary" "Vivaldi"; do
+    for r in /Applications "$HOME/Applications"; do
+      if [ -d "$r/$b.app" ]; then HAVE_BROWSER=1; fi
+    done
+  done
+  if [ -z "$HAVE_BROWSER" ]; then
+    mc_say "Внимание: не найден Google Chrome. Без него не работает PDF из кода, ноутбуков и Markdown"
+    mc_say "(Safari и Firefox не подходят). Поставь Chrome с google.com/chrome — пересобирать не нужно."
+  fi
+  if [ ! -d "/Applications/LibreOffice.app" ] && [ ! -d "$HOME/Applications/LibreOffice.app" ]; then
+    mc_say "LibreOffice не найден: Word/Excel/PowerPoint конвертироваться не будут (libreoffice.org)."
+  fi
   open "$HOME/Applications/MultiConverter.app" || true
   exit 0
 fi

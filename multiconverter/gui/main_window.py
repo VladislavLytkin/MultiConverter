@@ -840,7 +840,7 @@ class MainWindow(QMainWindow):
             self, APP_NAME,
             f"<h3>{APP_NAME} {__version__}</h3>"
             "<p>Локальный конвертер файлов. Ничего не отправляет в интернет.</p>"
-            "<p>Код → PDF: Pygments + Microsoft Edge<br>"
+            "<p>Код → PDF: Pygments + браузер (Edge или Chrome)<br>"
             "Документы: Word, Excel, PowerPoint через COM<br>"
             "Картинки: Pillow, pdfium</p>"
             f"<p style='margin-top:12px'><b>Made by {AUTHOR}</b></p>")

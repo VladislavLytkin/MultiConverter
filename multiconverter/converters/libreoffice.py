@@ -13,7 +13,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from ..core.engines import find_libreoffice
+from ..core.engines import checked_executable, find_libreoffice
 from ..core.registry import ConversionError, Converter
 
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
@@ -69,7 +69,10 @@ class LibreOfficeConverter(Converter):
         return bool(fam) and src != dst and dst in FILTERS[fam]
 
     def convert(self, src, dst, src_fmt, dst_fmt, options, progress):
-        soffice = find_libreoffice()
+        try:
+            soffice = checked_executable(find_libreoffice(), "LibreOffice")
+        except ValueError as e:
+            raise ConversionError(str(e)) from e
         filt = FILTERS[_family(src_fmt)][dst_fmt]
         out_dir = Path(tempfile.mkdtemp(prefix="mconv_lo_"))
         cmd = [soffice, "--headless", "--norestore", "--nolockcheck", "--nodefault",
@@ -80,7 +83,7 @@ class LibreOfficeConverter(Converter):
                 progress("LibreOffice конвертирует…")
                 try:
                     proc = subprocess.run(cmd, capture_output=True, timeout=600,
-                                          creationflags=CREATE_NO_WINDOW)
+                                          shell=False, creationflags=CREATE_NO_WINDOW)
                 except subprocess.TimeoutExpired as e:
                     raise ConversionError("LibreOffice не уложился в 10 минут") from e
             produced = list(out_dir.glob(f"*.{dst_fmt}"))

@@ -1,4 +1,5 @@
-"""HTML → PDF через Microsoft Edge (он уже есть в Windows 10/11).
+"""HTML → PDF через браузер на движке Chromium: Edge в Windows (он там уже есть),
+Google Chrome / Edge / Chromium / Brave на macOS и Linux.
 
 Основной способ — управлять Edge через DevTools-протокол (как Playwright/Puppeteer):
   1) запускаем Edge в фоне с отдельным временным профилем;
@@ -21,7 +22,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from ..core.engines import browser_scratch_dir, find_browser
+from ..core.engines import browser_scratch_dir, checked_executable, find_browser
 from ..core.registry import ConversionError, Converter
 
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
@@ -39,6 +40,17 @@ COMMON_FLAGS = [
     "msImplicitSignin,msEdgeShopping",
     "--mute-audio",
 ]
+if sys.platform == "darwin":
+    # macOS: не обращаться к «Связке ключей», иначе фоновый Chrome может спросить её пароль
+    COMMON_FLAGS += ["--use-mock-keychain", "--password-store=basic"]
+
+if sys.platform == "win32":
+    NO_BROWSER = "Не найден Microsoft Edge или Google Chrome"
+elif sys.platform == "darwin":
+    NO_BROWSER = ("Не найден Google Chrome (подойдут также Edge, Chromium, Brave). "
+                  "Safari и Firefox не годятся — поставь Chrome: google.com/chrome")
+else:
+    NO_BROWSER = "Не найден Google Chrome, Chromium или Microsoft Edge"
 
 LOAD_TIMEOUT = 120      # сколько ждать загрузки страницы (потом печатаем что есть)
 PRINT_TIMEOUT = 900     # сколько ждать сам PDF (огромные проекты/ноутбуки)
@@ -158,6 +170,7 @@ def _browser_visible_copy(browser: str, src: Path, work: Path) -> Path:
 
 
 def _print_via_devtools(browser: str, src: Path, dst: Path, progress) -> Path:
+    browser = checked_executable(browser, "браузер")
     profile = Path(tempfile.mkdtemp(prefix="mconv_edge_", dir=browser_scratch_dir(browser)))
     src = _browser_visible_copy(browser, src, profile)
     log = tempfile.TemporaryFile()
@@ -165,7 +178,7 @@ def _print_via_devtools(browser: str, src: Path, dst: Path, progress) -> Path:
         [browser, *COMMON_FLAGS, "--remote-debugging-port=0",
          f"--user-data-dir={profile}", "about:blank"],
         stdout=subprocess.DEVNULL, stderr=log, stdin=subprocess.DEVNULL,
-        creationflags=CREATE_NO_WINDOW)
+        shell=False, creationflags=CREATE_NO_WINDOW)
     cdp = None
     try:
         port = _wait_port(profile, proc)
@@ -241,6 +254,7 @@ def _print_via_devtools(browser: str, src: Path, dst: Path, progress) -> Path:
 
 # --------------------------------------------------------------------- запасной способ
 def _print_via_cli(browser: str, src: Path, dst: Path, timeout: int = 900) -> Path:
+    browser = checked_executable(browser, "браузер")
     profile = Path(tempfile.mkdtemp(prefix="mconv_edge_", dir=browser_scratch_dir(browser)))
     src = _browser_visible_copy(browser, src, profile)
     out = profile / "out.pdf"       # пишем туда, куда браузеру точно можно, потом переносим
@@ -251,7 +265,7 @@ def _print_via_cli(browser: str, src: Path, dst: Path, timeout: int = 900) -> Pa
            "--virtual-time-budget=10000", f"--print-to-pdf={dst}", src.resolve().as_uri()]
     try:
         proc = subprocess.run(cmd, capture_output=True, timeout=timeout,
-                              creationflags=CREATE_NO_WINDOW)
+                              shell=False, creationflags=CREATE_NO_WINDOW)
         # Edge в Windows иногда передаёт работу дочернему процессу и выходит раньше,
         # чем допишет PDF: ждём, пока файл появится и перестанет расти.
         deadline = time.monotonic() + 60
@@ -264,9 +278,9 @@ def _print_via_cli(browser: str, src: Path, dst: Path, timeout: int = 900) -> Pa
             last = size
             time.sleep(1)
         err = proc.stderr.decode("utf-8", "replace").strip()[-600:]
-        raise RuntimeError(f"Edge завершился (код {proc.returncode}), но PDF не появился. {err}")
+        raise RuntimeError(f"Браузер завершился (код {proc.returncode}), но PDF не появился. {err}")
     except subprocess.TimeoutExpired as e:
-        raise RuntimeError(f"Edge не уложился в {timeout} с") from e
+        raise RuntimeError(f"Браузер не уложился в {timeout} с") from e
     finally:
         shutil.rmtree(profile, ignore_errors=True)
 
@@ -274,7 +288,11 @@ def _print_via_cli(browser: str, src: Path, dst: Path, timeout: int = 900) -> Pa
 def html_to_pdf(src: Path, dst: Path, progress=lambda m: None) -> Path:
     browser = find_browser()
     if not browser:
-        raise ConversionError("Не найден Microsoft Edge или Google Chrome")
+        raise ConversionError(NO_BROWSER)
+    try:
+        browser = checked_executable(browser, "браузер")
+    except ValueError as e:
+        raise ConversionError(str(e)) from e
     dst = dst.resolve()
     if dst.exists():
         dst.unlink()
@@ -290,14 +308,14 @@ def html_to_pdf(src: Path, dst: Path, progress=lambda m: None) -> Path:
 
 
 class HtmlToPdf(Converter):
-    name = "Edge → PDF"
+    name = "Edge → PDF" if sys.platform == "win32" else "Браузер → PDF"
     inputs = frozenset({"html", "svg"})
     outputs = frozenset({"pdf"})
-    requires = "Microsoft Edge или Google Chrome"
+    requires = "Microsoft Edge или Google Chrome" if sys.platform == "win32" else "Google Chrome (или Edge, Chromium, Brave)"
 
     def available(self) -> bool:
         return find_browser() is not None
 
     def convert(self, src, dst, src_fmt, dst_fmt, options, progress):
-        progress("Рендер PDF в Edge…")
+        progress("Рендер PDF в Edge…" if sys.platform == "win32" else "Рендер PDF в браузере…")
         return html_to_pdf(src, dst, progress)

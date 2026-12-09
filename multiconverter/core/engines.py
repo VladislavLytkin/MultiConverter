@@ -46,6 +46,30 @@ def _is_snap(path: str) -> bool:
         return False
 
 
+# Windows запускает .bat/.cmd через cmd.exe даже без shell=True, и тогда аргументы
+# (имена файлов) могут стать командами. Такие «программы» не принимаем.
+_SHELL_SCRIPT_EXTS = {".bat", ".cmd"}
+
+
+def is_safe_executable(path: str | None) -> bool:
+    """Абсолютный путь к существующему исполняемому файлу, который не идёт через оболочку."""
+    if not path:
+        return False
+    p = Path(path)
+    if not p.is_absolute() or not p.is_file():
+        return False
+    if IS_WINDOWS:
+        return p.suffix.lower() not in _SHELL_SCRIPT_EXTS
+    return os.access(p, os.X_OK)
+
+
+def checked_executable(path: str | None, what: str) -> str:
+    """Вернуть путь к программе для subprocess (списком аргументов) или выбросить ValueError."""
+    if not is_safe_executable(path):
+        raise ValueError(f"{what}: недопустимый путь к программе ({path!r})")
+    return str(Path(path))
+
+
 @lru_cache(maxsize=1)
 def find_browser() -> str | None:
     """Браузер на движке Chromium для HTML → PDF.
@@ -53,7 +77,7 @@ def find_browser() -> str | None:
     Linux: Chrome/Edge/Chromium из пакетов, а Chromium из snap — в последнюю очередь.
     Переменная окружения MCONV_BROWSER позволяет указать свой путь."""
     env = os.environ.get("MCONV_BROWSER")
-    if env and Path(env).exists():
+    if env and is_safe_executable(env):
         return env
     candidates: list[str | None] = []
     if IS_WINDOWS:
@@ -72,7 +96,11 @@ def find_browser() -> str | None:
         candidates += _mac_apps(("Google Chrome", "Google Chrome"),
                                 ("Microsoft Edge", "Microsoft Edge"),
                                 ("Chromium", "Chromium"),
-                                ("Brave Browser", "Brave Browser"))
+                                ("Brave Browser", "Brave Browser"),
+                                ("Google Chrome Canary", "Google Chrome Canary"),
+                                ("Vivaldi", "Vivaldi"))
+        # Программа, запущенная из Finder, не видит PATH из терминала — Homebrew ищем явно
+        candidates += [f"{d}/chromium" for d in ("/opt/homebrew/bin", "/usr/local/bin")]
     names = ("google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable",
              "msedge", "chromium", "chromium-browser", "brave-browser")
     found = [shutil.which(n) for n in names]
@@ -118,7 +146,7 @@ def office_app_installed(prog_id: str) -> bool:
 def find_libreoffice() -> str | None:
     """soffice из LibreOffice — замена Microsoft Office на macOS и Linux (и в Windows без Office)."""
     env = os.environ.get("MCONV_SOFFICE")
-    if env and Path(env).exists():
+    if env and is_safe_executable(env):
         return env
     candidates: list[str | None] = []
     if IS_WINDOWS:
@@ -127,6 +155,7 @@ def find_libreoffice() -> str | None:
             candidates.append(rf"{pf}\LibreOffice\program\soffice.exe")
     elif IS_MAC:
         candidates += _mac_apps(("LibreOffice", "soffice"))
+        candidates += [f"{d}/soffice" for d in ("/opt/homebrew/bin", "/usr/local/bin")]
     candidates += [shutil.which("soffice"), shutil.which("libreoffice")]
     for c in candidates:
         if c and Path(c).exists():
@@ -137,7 +166,9 @@ def find_libreoffice() -> str | None:
 def engines_report() -> list[tuple[str, bool, str]]:
     """Список движков для окна «Найденные движки»: (название, найден, подробность)."""
     browser = find_browser()
-    rows = [("Браузер для HTML → PDF", bool(browser), browser or "Edge/Chrome/Chromium не найден")]
+    missing = ("не найден — поставь Google Chrome (Safari и Firefox не подходят)" if IS_MAC
+               else "Edge/Chrome/Chromium не найден")
+    rows = [("Браузер для HTML → PDF", bool(browser), browser or missing)]
     if IS_WINDOWS:
         for title, pid in (("Microsoft Word", "Word.Application"),
                            ("Microsoft Excel", "Excel.Application"),

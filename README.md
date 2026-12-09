@@ -40,6 +40,13 @@
 
 ## Установка
 
+> **Эта папка — копия для Mac (версия 0.3.1).** Windows-файлов (`*.bat`, скрипт Inno Setup) в ней нет:
+> они лежат в папке проекта на компьютере с Windows. Разделы про Windows ниже оставлены для справки.
+>
+> **На Mac нужно:** Python 3.9+ (python.org или `brew install python`), **Google Chrome** (или Edge,
+> Chromium, Brave — без него не делается PDF из кода, ноутбуков и Markdown; Safari и Firefox не подходят)
+> и, для Word/Excel/PowerPoint, LibreOffice. Дальше одна команда в Терминале: `bash build.sh`.
+
 ### Windows
 
 Нужен Python 3.10+ (подойдёт Anaconda или python.org).
