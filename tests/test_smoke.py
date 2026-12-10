@@ -82,35 +82,71 @@ def test_project_to_html_respects_gitignore(work: Path):
 
 
 def test_image_conversions(work: Path):
+    from PIL import Image
     assert convert(work / "img.png", "-t", "jpg", "-o", work / "out") == 0
     assert convert(work / "img.png", "-t", "pdf", "-o", work / "out") == 0
-    assert (work / "out" / "img.jpg").stat().st_size > 0
+    with Image.open(work / "out" / "img.jpg") as im:
+        assert im.format == "JPEG" and im.size == (640, 400)
     assert (work / "out" / "img.pdf").read_bytes().startswith(b"%PDF")
 
 
-def test_pdf_compress_and_merge(work: Path):
+def _photo_pdf(path: Path, size: tuple[int, int], seed: int) -> None:
+    """A PDF with a large, noisy (poorly compressible) photo-like image."""
+    import random
+    from PIL import Image
+    rnd = random.Random(seed)
+    img = Image.new("RGB", size)
+    img.putdata([(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256))
+                 for _ in range(size[0] * size[1])])
+    img.save(path, "PDF", resolution=100, quality=95)
+
+
+def test_pdf_compress_makes_it_smaller(work: Path):
+    src = work / "photo.pdf"
+    _photo_pdf(src, (1600, 1200), seed=1)
+    assert convert(src, "-t", "pdf-small", "--compress-level", "3", "-o", work / "out") == 0
+    out = work / "out" / "photo (сжатый).pdf"
+    assert out.read_bytes().startswith(b"%PDF")
+    assert out.stat().st_size < src.stat().st_size * 0.7
+
+
+def test_pdf_merge_keeps_order_and_content(work: Path):
     import pypdf
-    assert convert(work / "img.png", "-t", "pdf", "-o", work) == 0
-    assert convert(work / "img.pdf", "-t", "pdf-small", "-o", work / "out") == 0
-    assert (work / "out" / "img (сжатый).pdf").read_bytes().startswith(b"%PDF")
-    assert convert(work / "img.pdf", work / "img.png", "--merge-to", work / "all.pdf") == 0
-    assert len(pypdf.PdfReader(work / "all.pdf").pages) == 2
+    _photo_pdf(work / "first.pdf", (300, 200), seed=2)     # landscape page
+    from PIL import Image
+    Image.new("RGB", (200, 500), "#6d40ee").save(work / "tall.png")  # portrait page
+    assert convert(work / "first.pdf", work / "tall.png", "--merge-to", work / "all.pdf") == 0
+    r = pypdf.PdfReader(work / "all.pdf")
+    assert len(r.pages) == 2
+    w0, h0 = float(r.pages[0].mediabox.width), float(r.pages[0].mediabox.height)
+    w1, h1 = float(r.pages[1].mediabox.width), float(r.pages[1].mediabox.height)
+    assert w0 > h0 and h1 > w1, "pages are not in the requested order"
+    assert [o.title for o in r.outline] == ["first.pdf", "tall.png"]
+
+
+def _pdf_text(path: Path) -> str:
+    import pypdf
+    return "\n".join(page.extract_text() or "" for page in pypdf.PdfReader(path).pages)
 
 
 @needs_browser
-@pytest.mark.parametrize("name", ["hello.py", "notes.md", "nb.ipynb", "project"])
-def test_to_pdf_with_browser(work: Path, name: str):
-    import pypdf
+@pytest.mark.parametrize("name, marker", [
+    ("hello.py", "Greeting"),
+    ("notes.md", "Notes"),
+    ("nb.ipynb", "Title"),
+    ("project", "main.py"),
+])
+def test_to_pdf_with_browser(work: Path, name: str, marker: str):
     assert convert(work / name, "-t", "pdf", "-o", work / "out") == 0
     pdf = work / "out" / (Path(name).stem + ".pdf")
-    assert len(pypdf.PdfReader(pdf).pages) >= 1
+    assert marker in _pdf_text(pdf)
 
 
 @needs_libreoffice
 def test_markdown_to_docx_and_back_to_pdf(work: Path):
     assert convert(work / "notes.md", "-t", "docx", "-o", work / "out") == 0
     assert convert(work / "out" / "notes.docx", "-t", "pdf", "-o", work / "out2") == 0
-    assert (work / "out2" / "notes.pdf").read_bytes().startswith(b"%PDF")
+    assert "Notes" in _pdf_text(work / "out2" / "notes.pdf")
 
 
 def test_rejects_unsafe_executables(tmp_path: Path):

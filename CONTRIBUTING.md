@@ -24,6 +24,14 @@ python -m ruff check .         # lint
 ```
 
 Tests that need a browser or LibreOffice are skipped automatically when those are missing.
+
+Release builds install exact, hash-checked versions from `installer/requirements-build.txt`.
+After changing `requirements.txt`, regenerate it (needs [uv](https://docs.astral.sh/uv/)):
+
+```bash
+uv pip compile installer/requirements-build.in --universal --python-version 3.12 \
+    --generate-hashes -o installer/requirements-build.txt
+```
 On Linux the GUI test needs `libxcb-cursor0` (`sudo apt install libxcb-cursor0`).
 
 ## Project layout

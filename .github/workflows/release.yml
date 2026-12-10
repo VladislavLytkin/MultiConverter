@@ -8,11 +8,15 @@ on:
   push:
     tags: ["v*"]
   pull_request:
-    paths:
+    paths:   # everything that ends up inside the installers
       - "installer/**"
       - ".github/workflows/release.yml"
-      - "requirements.txt"
+      - "requirements*.txt"
       - "app.py"
+      - "multiconverter/**"
+      - "assets/**"
+      - "LICENSE"
+      - "THIRD_PARTY_NOTICES.md"
   workflow_dispatch:
 
 permissions:
@@ -34,7 +38,7 @@ jobs:
       PYTHONUTF8: "1"
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Tag must match the version in the code
         if: startsWith(github.ref, 'refs/tags/v')
@@ -46,7 +50,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -60,8 +64,8 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install innosetup -y --no-progress
 
-      - name: Python packages
-        run: python -m pip install -r requirements-dev.txt
+      - name: Python packages (locked versions, verified hashes)
+        run: python -m pip install --require-hashes -r installer/requirements-build.txt
 
       - name: appimagetool checksum (Linux)
         if: runner.os == 'Linux'
@@ -80,7 +84,7 @@ jobs:
         if: runner.os == 'Linux'
         run: desktop-file-validate build/release/deb/usr/share/applications/multiconverter.desktop
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: MultiConverter-${{ matrix.name }}
           path: release/*
@@ -95,9 +99,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           path: dist
           merge-multiple: true
@@ -113,11 +117,21 @@ jobs:
           cat .github/release-footer.md >> notes.md
           cat notes.md
 
-      - name: Create draft release
+      - name: Create or update the draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --draft --verify-tag \
-            --title "MultiConverter ${GITHUB_REF_NAME#v}" \
-            --notes-file notes.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" != "true" ]; then
+              echo "::error::Release $GITHUB_REF_NAME is already published; not replacing its files"
+              exit 1
+            fi
+            echo "Draft exists (re-run): replacing its files and notes"
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* \
+              --draft --verify-tag \
+              --title "MultiConverter ${GITHUB_REF_NAME#v}" \
+              --notes-file notes.md
+          fi

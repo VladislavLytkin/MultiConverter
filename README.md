@@ -64,8 +64,8 @@ Get the installer for your system from the
 | Windows 10/11 (64-bit) | `MultiConverter-…-windows-x64-setup.exe` (or the portable `.zip`) |
 | macOS, Apple Silicon | `MultiConverter-…-macos-arm64.dmg` |
 | macOS, Intel | `MultiConverter-…-macos-x86_64.dmg` |
-| Ubuntu, Debian, Mint | `multiconverter_…_amd64.deb` → `sudo apt install ./multiconverter_*_amd64.deb` |
-| Any Linux | `MultiConverter-…-x86_64.AppImage` (or the `.tar.gz` with a no-sudo `install.sh`) |
+| Ubuntu 22.04+, Debian 12+, Mint 21+ | `multiconverter_…_amd64.deb` → `sudo apt install ./multiconverter_*_amd64.deb` |
+| Other Linux (x86_64, glibc 2.35+: Fedora 36+, openSUSE, Arch…) | `MultiConverter-…-x86_64.AppImage` (or the `.tar.gz` with a no-sudo `install.sh`) |
 
 **What else you need**
 
@@ -73,6 +73,9 @@ Get the installer for your system from the
   (Edge is already part of Windows; Safari and Firefox are not supported).
 - For Word, Excel and PowerPoint files: **Microsoft Office** on Windows, or
   [**LibreOffice**](https://www.libreoffice.org/) on any system.
+
+**AppImage:** if it does not start, your system may lack FUSE — run it with
+`--appimage-extract-and-run`, or install the `.deb` / `.tar.gz` instead.
 
 **First launch.** The builds are not signed with paid certificates yet:
 
@@ -85,7 +88,8 @@ Get the installer for your system from the
 The same converter works without the window:
 
 ```bash
-multiconverter --cli main.py -t pdf                       # Linux (.deb / AppImage)
+multiconverter --cli main.py -t pdf                       # Linux, installed from .deb or .tar.gz
+./MultiConverter-0.4.0-x86_64.AppImage --cli main.py -t pdf                           # Linux, AppImage
 "/Applications/MultiConverter.app/Contents/MacOS/MultiConverter" --cli notes.md -t pdf   # macOS
 python app.py --cli ~/projects/my-app -t pdf --landscape --theme github-dark          # from source
 ```

@@ -59,9 +59,26 @@ def log(msg: str) -> None:
     print(f"==> {msg}", flush=True)
 
 
-def run(cmd: list[str], **kw) -> None:
-    print("    $ " + " ".join(str(c) for c in cmd), flush=True)
-    subprocess.run([str(c) for c in cmd], check=True, **kw)
+def _resolve_program(prog) -> str:
+    """Absolute path of an existing executable: either a path we computed or a tool on PATH."""
+    p = Path(prog)
+    found = str(p) if p.is_absolute() else shutil.which(str(prog))
+    if not found or not Path(found).is_file() or not os.access(found, os.X_OK):
+        raise SystemExit(f"program not found or not executable: {prog}")
+    if IS_WIN and Path(found).suffix.lower() in {".bat", ".cmd"}:
+        raise SystemExit(f"refusing to run a batch file through cmd.exe: {found}")
+    return found
+
+
+def run(cmd: list, **kw) -> None:
+    """Run a build tool. Arguments are a list and never go through a shell; the program is
+    resolved to an absolute executable path first. Every command comes from this script
+    (repository paths and fixed tool names), not from user input."""
+    args = [_resolve_program(cmd[0]), *(str(c) for c in cmd[1:])]
+    print("    $ " + " ".join(args), flush=True)
+    kw.pop("shell", None)
+    # Audited: fixed argument list, shell=False, program validated above.
+    subprocess.run(args, check=True, shell=False, **kw)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
 
 
 def version() -> str:
@@ -218,6 +235,17 @@ METAINFO = f"""<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
+# Runtime libraries for the Qt "xcb" (X11) platform plugin and the rest of Qt that are taken from
+# the system rather than bundled by PyInstaller. Names exist in Ubuntu 22.04-26.04 and Debian 12+.
+DEB_DEPENDS = ", ".join([
+    "libc6 (>= 2.35)", "libegl1", "libgl1", "libfontconfig1", "libfreetype6", "libdbus-1-3",
+    "libglib2.0-0 | libglib2.0-0t64", "libxkbcommon0", "libxkbcommon-x11-0", "libx11-xcb1",
+    "libxcb1", "libxcb-cursor0", "libxcb-icccm4", "libxcb-image0", "libxcb-keysyms1",
+    "libxcb-randr0", "libxcb-render-util0", "libxcb-shape0", "libxcb-xfixes0",
+    "libxcb-xinerama0", "libxcb-xkb1",
+])
+
+
 def _install_icons(share: Path) -> None:
     from PIL import Image
     src = Image.open(ROOT / "assets" / "icon-mac.png")
@@ -262,7 +290,7 @@ def package_deb(app: Path, ver: str) -> Path:
         f"Architecture: amd64\n"
         f"Maintainer: {AUTHOR} <noreply@github.com>\n"
         f"Installed-Size: {size_kb}\n"
-        f"Depends: libc6 (>= 2.35), libxcb-cursor0, libxkbcommon-x11-0, libegl1, libfontconfig1, libdbus-1-3\n"
+        f"Depends: {DEB_DEPENDS}\n"
         f"Recommends: chromium-browser | chromium | google-chrome-stable | microsoft-edge-stable, "
         f"libreoffice-writer\n"
         f"Suggests: libreoffice-calc, libreoffice-impress\n"

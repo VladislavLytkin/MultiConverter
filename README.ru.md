@@ -58,8 +58,8 @@ PDF и другие форматы. Ничего не отправляется �
 | Windows 10/11 (64-бит) | `MultiConverter-…-windows-x64-setup.exe` (или переносной `.zip`) |
 | macOS, Apple Silicon (M1–M4) | `MultiConverter-…-macos-arm64.dmg` |
 | macOS, Intel | `MultiConverter-…-macos-x86_64.dmg` |
-| Ubuntu, Debian, Mint | `multiconverter_…_amd64.deb` → `sudo apt install ./multiconverter_*_amd64.deb` |
-| Любой Linux | `MultiConverter-…-x86_64.AppImage` (или `.tar.gz` с `install.sh` без sudo) |
+| Ubuntu 22.04+, Debian 12+, Mint 21+ | `multiconverter_…_amd64.deb` → `sudo apt install ./multiconverter_*_amd64.deb` |
+| Другие Linux (x86_64, glibc 2.35+: Fedora 36+, openSUSE, Arch…) | `MultiConverter-…-x86_64.AppImage` (или `.tar.gz` с `install.sh` без sudo) |
 
 **Что ещё нужно**
 
@@ -67,6 +67,9 @@ PDF и другие форматы. Ничего не отправляется �
   (Edge в Windows уже есть; Safari и Firefox не подходят).
 - Для Word, Excel и PowerPoint — **Microsoft Office** в Windows или
   [**LibreOffice**](https://ru.libreoffice.org/) на любой системе.
+
+**AppImage:** если не запускается, в системе может не быть FUSE — запусти с ключом
+`--appimage-extract-and-run` или поставь `.deb` / `.tar.gz`.
 
 **Первый запуск.** Сборки пока не подписаны платными сертификатами:
 
@@ -79,7 +82,8 @@ PDF и другие форматы. Ничего не отправляется �
 ## Командная строка
 
 ```bash
-multiconverter --cli main.py -t pdf                       # Linux (.deb / AppImage)
+multiconverter --cli main.py -t pdf                       # Linux, установлен из .deb или .tar.gz
+./MultiConverter-0.4.0-x86_64.AppImage --cli main.py -t pdf  # Linux, AppImage
 python app.py --cli ~/projects/my-app -t pdf --landscape  # из исходников
 ```
 

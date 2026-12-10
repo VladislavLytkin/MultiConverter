@@ -15,8 +15,12 @@ First public release with ready-made installers.
   Windows setup (English/Russian wizard) and portable zip, macOS disk images for
   Apple Silicon and Intel, Linux `.deb`, AppImage and `.tar.gz`.
 - `--version` option for the command line.
+- Release builds use locked, hash-verified dependencies and GitHub Actions pinned to commits.
 - Automated tests and checks on Windows, macOS and Linux for every change.
 - MIT license, contribution guide, issue templates.
+
+### Fixed
+- PDF compression works with pypdf 7 (renamed deduplication options).
 
 ## [0.3.1] - 2026-12-09
 
