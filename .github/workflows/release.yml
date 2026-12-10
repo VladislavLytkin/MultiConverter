@@ -1,0 +1,123 @@
+name: Release
+
+# Builds installers on Windows, macOS (Apple Silicon and Intel) and Ubuntu.
+#  - push a tag like v0.4.0  -> builds everything and creates a DRAFT GitHub Release
+#  - pull request touching packaging, or "Run workflow" -> builds and keeps the files
+#    as workflow artifacts (Actions tab -> run -> Artifacts) for testing, no release
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "installer/**"
+      - ".github/workflows/release.yml"
+      - "requirements.txt"
+      - "app.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-2025 }
+          - { name: macos-arm64, os: macos-15 }
+          - { name: macos-x86_64, os: macos-15-intel }
+          - { name: linux-x86_64, os: ubuntu-22.04 }   # older glibc = runs on more distros
+    env:
+      PYTHONUTF8: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag must match the version in the code
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          v=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' multiconverter/__init__.py)
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match __version__ = $v in multiconverter/__init__.py"
+            exit 1
+          fi
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: System packages (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libxcb-cursor0 libxkbcommon-x11-0 libegl1 desktop-file-utils
+
+      - name: Inno Setup (Windows)
+        if: runner.os == 'Windows'
+        run: choco install innosetup -y --no-progress
+
+      - name: Python packages
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: appimagetool checksum (Linux)
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sum=$(gh api repos/AppImage/appimagetool/releases/tags/1.9.1 \
+                --jq '.assets[] | select(.name == "appimagetool-x86_64.AppImage") | .digest')
+          echo "appimagetool digest: $sum"
+          echo "APPIMAGETOOL_SHA256=$sum" >> "$GITHUB_ENV"
+
+      - name: Build installers
+        run: python installer/build_release.py
+
+      - name: Validate Linux desktop entry
+        if: runner.os == 'Linux'
+        run: desktop-file-validate build/release/deb/usr/share/applications/multiconverter.desktop
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MultiConverter-${{ matrix.name }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Draft GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '$0 ~ "^## \\[?"v"\\]?" {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
+          cat .github/release-footer.md >> notes.md
+          cat notes.md
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --draft --verify-tag \
+            --title "MultiConverter ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md

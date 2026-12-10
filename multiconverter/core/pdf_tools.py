@@ -1,7 +1,6 @@
 """Сжатие и склейка PDF на чистом Python (pypdf + Pillow), без внешних программ."""
 from __future__ import annotations
 
-import io
 import shutil
 import tempfile
 from pathlib import Path
