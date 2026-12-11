@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Pinned images: ubuntu-latest moves to new releases (26.04 has no Python 3.9).
+          - { os: ubuntu-22.04, python: "3.9" }    # the Python that ships with macOS
+          - { os: ubuntu-24.04, python: "3.13" }
+          - { os: windows-latest, python: "3.12" }
+          - { os: macos-latest, python: "3.12" }
+    env:
+      PYTHONUTF8: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Qt system libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libxcb-cursor0 libxkbcommon-x11-0 libegl1
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt "pytest>=8" "ruff>=0.6"
+      - name: Lint (ruff)
+        run: python -m ruff check .
+      - name: Engines found on this runner
+        run: python app.py --cli --engines
+      - name: Tests
+        run: python -m pytest -v

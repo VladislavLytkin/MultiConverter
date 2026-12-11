@@ -1,7 +1,6 @@
 """Сжатие и склейка PDF на чистом Python (pypdf + Pillow), без внешних программ."""
 from __future__ import annotations
 
-import io
 import shutil
 import tempfile
 from pathlib import Path
@@ -77,10 +76,17 @@ def compress_pdf(src: Path, dst: Path, level: int, progress: Progress) -> Path:
             page.compress_content_streams()
         except Exception:  # noqa: BLE001
             pass
-    try:
-        writer.compress_identical_objects(remove_identicals=True, remove_orphans=True)
-    except Exception:  # noqa: BLE001
-        pass
+    # pypdf 7 renamed the arguments (remove_identicals → remove_duplicates,
+    # remove_orphans → remove_unreferenced); support both.
+    for kwargs in ({"remove_duplicates": True, "remove_unreferenced": True},
+                   {"remove_identicals": True, "remove_orphans": True}):
+        try:
+            writer.compress_identical_objects(**kwargs)
+            break
+        except TypeError:
+            continue
+        except Exception:  # noqa: BLE001
+            break
     tmp = dst.with_name(dst.name + ".part")
     with tmp.open("wb") as f:
         writer.write(f)

@@ -1,173 +1,142 @@
+<div align="center">
+
+<img src="assets/icon-mac.png" width="112" alt="MultiConverter icon">
+
 # MultiConverter
 
-*Made by Vladislav*
+**A local desktop file converter for Windows, macOS and Linux.**
+Source code, whole projects, Jupyter notebooks, Markdown with formulas, office documents and
+images → PDF and other formats. Nothing is uploaded anywhere.
 
-Локальный конвертер файлов для **Windows 10/11, macOS и Linux** (Ubuntu, Debian, Fedora, Mint…).
-Работает офлайн и ничего не отправляет в интернет.
+[![CI](https://github.com/VladislavLytkin/MultiConverter/actions/workflows/ci.yml/badge.svg)](https://github.com/VladislavLytkin/MultiConverter/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/VladislavLytkin/MultiConverter?label=download&sort=semver)](https://github.com/VladislavLytkin/MultiConverter/releases/latest)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-5b5df1)](#download)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-## Что умеет (версия 0.3)
+[**Download**](https://github.com/VladislavLytkin/MultiConverter/releases/latest) ·
+[Features](#features) · [Command line](#command-line) · [Build from source](#build-from-source) ·
+[Русская версия](README.ru.md)
 
-| Откуда | Куда | Чем |
+<img src="docs/screenshot.png" width="860" alt="MultiConverter main window">
+
+</div>
+
+> The interface is currently in **Russian**. An English interface is planned —
+> contributions are welcome.
+
+## Features
+
+| From | To | Engine |
 |---|---|---|
-| Код (~150 расширений: py, js, ts, java, cpp, cs, go, rs, sql, json, yaml…) | PDF, HTML | Pygments + Microsoft Edge |
-| **Папка-проект** | один PDF/HTML: титул с деревом файлов, оглавление, закладки, каждый файл с новой страницы | то же, учитывает `.gitignore` |
-| Jupyter `.ipynb` | PDF, HTML: выводы ячеек, графики, таблицы pandas, **формулы** | то же + KaTeX |
-| Markdown, HTML, SVG | PDF (в Markdown тоже работают формулы) | Edge / Chrome / Chromium |
-| doc, docx, rtf, odt, **pdf**, txt, html | pdf, docx, doc, rtf, odt, txt, html, xps | Word (COM); на macOS/Linux — LibreOffice |
-| xls, xlsx, xlsm, xlsb, ods, csv | pdf, xlsx, xls, ods, csv, html, xps | Excel (COM) / LibreOffice |
-| ppt, pptx, odp | pdf, pptx, ppt, odp, xps, **mp4** (mp4 только с PowerPoint) | PowerPoint (COM) / LibreOffice |
-| png, jpg, webp, heic, avif, bmp, gif, tiff, ico | png, jpg, webp, bmp, tiff, ico, gif, pdf | Pillow |
-| pdf | png, jpg (каждая страница отдельным файлом) | pdfium |
-| pdf | **PDF (сжатый)**: три уровня, картинки внутри пережимаются, текст остаётся текстом | pypdf + Pillow |
-| несколько файлов | **один PDF** (кнопка «Склеить в PDF…»): PDF, код, Word, картинки в любом сочетании, закладка на каждый файл | pypdf |
+| Source code (~150 languages: py, js, ts, java, cpp, cs, go, rs, sql, json, yaml…) | PDF, HTML | Pygments + Chromium-based browser |
+| **A whole project folder** | one PDF/HTML: cover page with the file tree, table of contents, bookmarks, every file on a new page; respects `.gitignore` | same |
+| Jupyter `.ipynb` | PDF, HTML with cell outputs, plots, pandas tables and **formulas** | same + KaTeX |
+| Markdown, HTML, SVG | PDF (formulas work in Markdown too) | Edge / Chrome / Chromium |
+| doc, docx, rtf, odt, pdf, txt | pdf, docx, doc, rtf, odt, txt, html | Microsoft Word (Windows) or LibreOffice |
+| xls, xlsx, xlsm, ods, csv | pdf, xlsx, xls, ods, csv, html | Microsoft Excel (Windows) or LibreOffice |
+| ppt, pptx, odp | pdf, pptx, ppt, odp, mp4 (mp4 with PowerPoint only) | Microsoft PowerPoint (Windows) or LibreOffice |
+| png, jpg, webp, **heic**, avif, bmp, gif, tiff, ico | png, jpg, webp, bmp, tiff, ico, gif, pdf | Pillow |
+| pdf | png / jpg per page, **compressed PDF** (3 levels) | pdfium, pypdf |
+| several files | **one merged PDF** with a bookmark per file | pypdf |
 
-**Формулы** в ноутбуках и Markdown рисуются встроенным KaTeX — интернет не нужен.
-Понимает `$…$`, `$$…$$`, `\(…\)`, `\[…\]`, окружения `\begin{align}`, `equation`, `cases`, матрицы,
-`\newcommand` (действует на весь ноутбук), химию `\ce{…}`, выводы SymPy (`text/latex`).
-Доллары в коде и суммы вроде «$5 и $10» формулами не считаются. Слишком широкая формула
-уменьшается до ширины страницы. Если формулу KaTeX разобрать не может (редкие команды MathJax),
-она показывается красным исходником, а остальной документ не страдает.
+- **Automatic chains.** If there is no direct converter, MultiConverter finds a path:
+  `md → html → docx`, `docx → pdf → png`, `code → pdf → compressed pdf`.
+- **Formulas** are rendered offline with bundled KaTeX: `$…$`, `$$…$$`, `\begin{align}`,
+  matrices, `\newcommand`, chemistry `\ce{…}`, SymPy output.
+- **Project to PDF** handles cp1251 and other legacy encodings and skips `node_modules`,
+  virtual environments, build folders, lock files and binaries.
+- **Explorer integration on Windows:** “Open in MultiConverter” and “MultiConverter: to PDF”
+  in the right-click menu and in “Send to”.
+- Light and dark themes, settings are remembered between runs.
 
-**Сжатие** работает и в цепочках: например, «код → PDF (сжатый)» или «docx → PDF (сжатый)» делаются за один шаг.
-Уровни: *лёгкое* (без потерь, меняется только структура файла), *среднее* (картинки до 1800 px, качество 75),
-*сильное* (до 1200 px, качество 55). Если файл и так оптимален, он остаётся как есть, хуже не станет.
+<div align="center">
+<img src="docs/project-pdf.png" width="860" alt="A project folder converted to one PDF: cover with file tree, table of contents, highlighted code">
+<br><sub>A project folder as one PDF: file tree, table of contents, highlighted code with line numbers.</sub>
+</div>
 
-**Склейка:** выдели файлы (или не выделяй, тогда возьмутся все), расставь порядок кнопками ↑ ↓ и нажми
-«Склеить в PDF…». Файлы, которые нельзя превратить в PDF, пропускаются, об этом будет строка в журнале.
+## Download
 
-Если прямого конвертера нет, приложение само строит цепочку: `md → html → docx`,
-`docx → pdf → png`, `svg → pdf → png`. Список «Во что» показывает только то, что реально доступно.
+Get the installer for your system from the
+[**latest release**](https://github.com/VladislavLytkin/MultiConverter/releases/latest):
 
-## Установка
+| System | File |
+|---|---|
+| Windows 10/11 (64-bit) | `MultiConverter-…-windows-x64-setup.exe` (or the portable `.zip`) |
+| macOS, Apple Silicon | `MultiConverter-…-macos-arm64.dmg` |
+| macOS, Intel | `MultiConverter-…-macos-x86_64.dmg` |
+| Ubuntu 22.04+, Debian 12+, Mint 21+ | `multiconverter_…_amd64.deb` → `sudo apt install ./multiconverter_*_amd64.deb` |
+| Other Linux (x86_64, glibc 2.35+: Fedora 36+, openSUSE, Arch…) | `MultiConverter-…-x86_64.AppImage` (or the `.tar.gz` with a no-sudo `install.sh`) |
 
-> **Эта папка — копия для Mac (версия 0.3.1).** Windows-файлов (`*.bat`, скрипт Inno Setup) в ней нет:
-> они лежат в папке проекта на компьютере с Windows. Разделы про Windows ниже оставлены для справки.
->
-> **На Mac нужно:** Python 3.9+ (python.org или `brew install python`), **Google Chrome** (или Edge,
-> Chromium, Brave — без него не делается PDF из кода, ноутбуков и Markdown; Safari и Firefox не подходят)
-> и, для Word/Excel/PowerPoint, LibreOffice. Дальше одна команда в Терминале: `bash build.sh`.
+**What else you need**
 
-### Windows
+- For PDF from code, notebooks and Markdown: **Google Chrome, Microsoft Edge or Chromium**
+  (Edge is already part of Windows; Safari and Firefox are not supported).
+- For Word, Excel and PowerPoint files: **Microsoft Office** on Windows, or
+  [**LibreOffice**](https://www.libreoffice.org/) on any system.
 
-Нужен Python 3.10+ (подойдёт Anaconda или python.org).
+**AppImage:** if it does not start, your system may lack FUSE — run it with
+`--appimage-extract-and-run`, or install the `.deb` / `.tar.gz` instead.
 
-1. Двойной клик по **`build.bat`**. Первый раз занимает несколько минут: скрипт ставит
-   зависимости и собирает приложение.
-2. Приложение появится в `%LOCALAPPDATA%\Programs\MultiConverter`, ярлыки будут
-   на рабочем столе и в меню «Пуск».
-3. Пункты в контекстное меню Проводника включаются в приложении: Сервис → «Пункты в контекстном меню Проводника».
+**First launch.** The builds are not signed with paid certificates yet:
 
-Окружение Python и временные файлы сборки лежат в `%LOCALAPPDATA%\MultiConverter-dev`,
-а не в этой папке: так OneDrive не синхронизирует сотни мегабайт библиотек.
+- *Windows:* if SmartScreen says “Windows protected your PC”, click **More info → Run anyway**.
+- *macOS:* open the app once, then **System Settings → Privacy & Security → Open Anyway**,
+  or run `xattr -dr com.apple.quarantine /Applications/MultiConverter.app`.
 
-### macOS и Linux
+## Command line
 
-```
-bash build.sh
-```
+The same converter works without the window:
 
-Нужны Python 3.9+ и браузер на Chromium (Chrome, Edge, Chromium или Brave), для документов Office ещё LibreOffice.
-sudo не нужен.
-
-- **macOS:** программа ставится в `~/Applications` (видна в Launchpad), рядом появляется
-  `MultiConverter-<версия>-mac-<arm64|x86_64>.dmg` для другого Mac с таким же процессором.
-  Программа не подписана сертификатом Apple, поэтому на другом Mac первый раз её нужно
-  открыть правым кликом → «Открыть».
-- **Linux:** программа ставится в `~/.local/share/MultiConverter`, значок появляется в меню
-  приложений и на рабочем столе, в терминале работает команда `multiconverter`. Рядом появляется
-  `MultiConverter-<версия>-linux-x86_64.tar.gz`: на другом компьютере его нужно распаковать
-  и запустить `install.sh` (удаление: `~/.local/share/MultiConverter/uninstall.sh --uninstall`).
-- **Ubuntu:**
-  ```
-  sudo apt install python3-venv libxcb-cursor0 libreoffice
-  ```
-  Chromium из snap тоже подходит, программа это учитывает.
-- `bash run.sh` запускает программу из исходников, `bash mc.sh файл -t pdf` — командная строка.
-
-### Установщик для другого компьютера с Windows
-
-**`installer.bat`** собирает один файл `MultiConverter-Setup-<версия>.exe` прямо в этой папке.
-В первый раз он сам поставит бесплатный Inno Setup через winget. Установщик:
-- работает без прав администратора и без Python, на Windows 10/11 x64;
-- показывает мастер на русском, создаёт ярлыки на рабочем столе и в «Пуске»;
-- по желанию добавляет пункты в меню правой кнопки мыши;
-- удаляется через «Параметры → Приложения», при удалении убирает и пункты меню;
-- при повторном запуске обновляет установленную версию.
-
-Программа на этом компьютере при сборке установщика не меняется.
-
-- **`run.bat`** запускает приложение из исходников без сборки (удобно, пока правишь код).
-- **`mc.bat`** — командная строка:
-  ```
-  mc main.py -t pdf
-  mc C:\Projects\my-app -t pdf --landscape --theme github-dark
-  mc report.docx slides.pptx -t pdf -o C:\out
-  mc scan.pdf -t pdf-small --compress-level 3     # сжать PDF
-  mc a.pdf b.docx main.py --merge-to all.pdf      # склеить в один PDF
-  mc file.md --list          # во что можно сконвертировать
-  mc --engines               # какие движки найдены
-  ```
-
-## Как пользоваться
-
-- Перетащи файлы или папку в окно, выбери формат в колонке «Во что» (или сразу для
-  всех через «Все в:») и нажми **Конвертировать**.
-- Двойной клик по готовой строке откроет файл в Проводнике. Правый клик — открыть
-  результат или убрать строку из списка.
-- Справа настройки PDF из кода: тема, шрифт, размер, номера строк, перенос, ориентация.
-  Они сохраняются между запусками.
-- Контекстное меню (Сервис → «Пункты в контекстном меню Проводника»): «Открыть в
-  MultiConverter» и «MultiConverter: в PDF» (сразу конвертирует). В Windows 11 они
-  в «Показать дополнительные параметры» (Shift + правый клик). Ещё приложение
-  появляется в меню «Отправить», и туда можно отправить сразу много файлов.
-- Если окно уже открыто, файлы из Проводника добавляются в него, второе окно не появляется.
-
-## Устройство
-
-```
-app.py                      точка входа (GUI / --cli / --register-shell)
-multiconverter/
-  core/registry.py          граф форматов, поиск цепочки (Дейкстра), запуск шагов
-  core/formats.py           расширения и названия форматов
-  core/engines.py           поиск Edge/Chrome и Office
-  core/pdf_tools.py         сжатие и склейка PDF
-  core/jobs.py              задача и имя выходного файла (без перезаписи: file (1).pdf)
-  converters/code_html.py   код, ipynb, markdown, папка-проект → HTML
-  converters/html_common.py стили печати, подсветка, угадывание кодировки (utf-8/cp1251)
-  converters/html_pdf.py    HTML → PDF: Edge/Chrome/Chromium через DevTools (запасной способ — --print-to-pdf)
-  converters/mathtex.py     формулы: поиск $…$ и т.п., KaTeX внутри документа
-  converters/libreoffice.py документы Office на macOS/Linux
-  converters/office.py      Word / Excel / PowerPoint через COM
-  converters/images.py      картинки, PDF → картинки
-  gui/                      окно на PySide6, один экземпляр
-  shell_integration.py      контекстное меню и «Отправить»
+```bash
+multiconverter --cli main.py -t pdf                       # Linux, installed from .deb or .tar.gz
+./MultiConverter-0.4.0-x86_64.AppImage --cli main.py -t pdf                           # Linux, AppImage
+"/Applications/MultiConverter.app/Contents/MacOS/MultiConverter" --cli notes.md -t pdf   # macOS
+python app.py --cli ~/projects/my-app -t pdf --landscape --theme github-dark          # from source
 ```
 
-### Как добавить конвертер
-
-```python
-class MyConverter(Converter):
-    name = "Мой"
-    inputs = frozenset({"abc"})
-    outputs = frozenset({"pdf", "html"})
-    cost = 1                      # чем выше, тем реже выбирается в цепочках
-
-    def available(self):          # например, проверить, что установлена программа
-        return shutil.which("tool") is not None
-
-    def convert(self, src, dst, src_fmt, dst_fmt, options, progress):
-        progress("Работаю…")
-        ...
-        return dst
+```text
+-t pdf | html | docx | png | pdf-small …   target format
+-o DIR                                     output folder (default: next to the input)
+--merge-to all.pdf                         merge all inputs into one PDF
+--compress-level 1|2|3                     for -t pdf-small: lossless, medium, strong
+--list                                     show what an input can be converted to
+--engines                                  show which browsers / office suites were found
 ```
 
-Потом добавь класс в список `_ALL` в `converters/__init__.py`. Интерфейс и цепочки
-подхватят его автоматически.
+## Build from source
 
-## Что дальше
+Requires Python 3.9+.
 
-- Pandoc: md ↔ docx ↔ epub ↔ rst ↔ latex
-- FFmpeg: видео и аудио (mp4 → mp3/gif, mkv → mp4, сжатие)
-- PDF-инструменты: разбиение на части, поворот, водяной знак, пароль
-- json ↔ yaml ↔ toml, csv ↔ xlsx без Excel
-- Пресеты, режим «наблюдать за папкой», установка движков через winget
+```bash
+git clone https://github.com/VladislavLytkin/MultiConverter.git
+cd MultiConverter
+python -m pip install -r requirements.txt
+python app.py                                   # run the app
+```
+
+Build and install a native app on your own machine:
+
+| System | Command | Result |
+|---|---|---|
+| Windows | double-click `build.bat` | app in `%LOCALAPPDATA%\Programs\MultiConverter`, shortcuts |
+| Windows | double-click `installer.bat` | `MultiConverter-Setup-<version>.exe` |
+| macOS / Linux | `bash build.sh` | app in `~/Applications` or `~/.local/share`, plus a `.dmg` / `.tar.gz` |
+
+Release packages for every platform are built by GitHub Actions
+([`release.yml`](.github/workflows/release.yml)) with
+[`installer/build_release.py`](installer/build_release.py); you can run that script locally too.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+Adding a new format is usually one small class.
+
+Planned: English interface, Pandoc (md ↔ docx ↔ epub ↔ LaTeX), FFmpeg (video and audio),
+more PDF tools (split, rotate, watermark), json ↔ yaml ↔ toml.
+
+## License
+
+[MIT](LICENSE) © Vladislav. The installers bundle third-party libraries with their own licenses,
+see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+<div align="center"><sub>Made by Vladislav</sub></div>

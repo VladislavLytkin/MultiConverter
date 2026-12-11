@@ -5,6 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from . import __version__
 from .converters import load_all
 from .converters.html_common import DEFAULT_OPTIONS
 from .core.engines import engines_report
@@ -29,6 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--overwrite", action="store_true", help="перезаписывать существующие файлы")
     p.add_argument("--list", action="store_true", help="показать, во что можно сконвертировать входы")
     p.add_argument("--engines", action="store_true", help="какие движки найдены")
+    p.add_argument("--version", action="version", version=f"MultiConverter {__version__}")
     a = p.parse_args(argv)
 
     reg = load_all()

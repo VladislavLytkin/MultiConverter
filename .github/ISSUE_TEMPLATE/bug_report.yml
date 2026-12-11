@@ -1,0 +1,49 @@
+name: Bug report / Ошибка
+description: Something does not convert or the app misbehaves
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Russian is fine too — можно писать по-русски.
+  - type: input
+    id: version
+    attributes:
+      label: MultiConverter version
+      description: Справка → О программе, or `--cli --version`
+      placeholder: "0.4.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Ubuntu / Debian / Mint
+        - Other Linux
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you convert, into which format, and what did you expect?
+      placeholder: "notebook.ipynb → PDF, the status says …"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Error text or log
+      description: Copy the status / log text. Attach the file if you can share it.
+      render: text
+  - type: textarea
+    id: engines
+    attributes:
+      label: Output of `--cli --engines`
+      description: Shows which browser and office suite were found.
+      render: text

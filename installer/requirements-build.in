@@ -1,0 +1,7 @@
+# Inputs for the locked release build environment.
+# Regenerate installer/requirements-build.txt after changing this file or requirements.txt:
+#   uv pip compile installer/requirements-build.in --universal --python-version 3.12 \
+#       --generate-hashes -o installer/requirements-build.txt
+-r ../requirements.txt
+pyinstaller>=6.10
+dmgbuild>=1.6; sys_platform == "darwin"

@@ -7,3 +7,8 @@ dist/
 MultiConverter-Setup-*.exe
 MultiConverter-*.tar.gz
 MultiConverter-*.dmg
+# output of installer/build_release.py
+release/
+# tool caches
+.pytest_cache/
+.ruff_cache/
