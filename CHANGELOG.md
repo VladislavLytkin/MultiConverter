@@ -6,7 +6,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-14
+## [1.0.0] - 2026-12-14
 
 First public release with ready-made installers.
 
@@ -63,5 +63,5 @@ Versions developed before the repository was published, released together as 0.3
   HTML → PDF through DevTools, so large notebooks no longer fail with
   “exit code 0, no PDF” (0.3).
 
-[Unreleased]: https://github.com/VladislavLytkin/MultiConverter/compare/v0.4.0...HEAD
-[0.4.0]: https://github.com/VladislavLytkin/MultiConverter/releases/tag/v0.4.0
+[Unreleased]: https://github.com/VladislavLytkin/MultiConverter/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/VladislavLytkin/MultiConverter/releases/tag/v1.0.0

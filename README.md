@@ -89,7 +89,7 @@ The same converter works without the window:
 
 ```bash
 multiconverter --cli main.py -t pdf                       # Linux, installed from .deb or .tar.gz
-./MultiConverter-0.4.0-x86_64.AppImage --cli main.py -t pdf                           # Linux, AppImage
+./MultiConverter-1.0.0-x86_64.AppImage --cli main.py -t pdf                           # Linux, AppImage
 "/Applications/MultiConverter.app/Contents/MacOS/MultiConverter" --cli notes.md -t pdf   # macOS
 python app.py --cli ~/projects/my-app -t pdf --landscape --theme github-dark          # from source
 ```

@@ -1,7 +1,7 @@
 name: Release
 
 # Builds installers on Windows, macOS (Apple Silicon and Intel) and Ubuntu.
-#  - push a tag like v0.4.0  -> builds everything and creates a DRAFT GitHub Release
+#  - push a tag like v1.0.0  -> builds everything and creates a DRAFT GitHub Release
 #  - pull request touching packaging, or "Run workflow" -> builds and keeps the files
 #    as workflow artifacts (Actions tab -> run -> Artifacts) for testing, no release
 on:

@@ -83,7 +83,7 @@ PDF и другие форматы. Ничего не отправляется �
 
 ```bash
 multiconverter --cli main.py -t pdf                       # Linux, установлен из .deb или .tar.gz
-./MultiConverter-0.4.0-x86_64.AppImage --cli main.py -t pdf  # Linux, AppImage
+./MultiConverter-1.0.0-x86_64.AppImage --cli main.py -t pdf  # Linux, AppImage
 python app.py --cli ~/projects/my-app -t pdf --landscape  # из исходников
 ```
 
