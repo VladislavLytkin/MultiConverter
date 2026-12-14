@@ -24,10 +24,10 @@ PDF и другие форматы. Ничего не отправляется �
 
 | Откуда | Куда | Чем |
 |---|---|---|
-| Код (~150 языков: py, js, ts, java, cpp, cs, go, rs, sql, json, yaml…) | PDF, HTML | Pygments + браузер на Chromium |
+| Код (~150 языков: py, js, ts, java, cpp, cs, go, rs, sql, json, yaml…) | PDF, HTML | Pygments + встроенный Chromium |
 | **Папка-проект** | один PDF/HTML: титул с деревом файлов, оглавление, закладки, каждый файл с новой страницы; учитывает `.gitignore` | то же |
 | Jupyter `.ipynb` | PDF, HTML с выводами ячеек, графиками, таблицами pandas и **формулами** | то же + KaTeX |
-| Markdown, HTML, SVG | PDF (в Markdown тоже работают формулы) | Edge / Chrome / Chromium |
+| Markdown, HTML, SVG | PDF (в Markdown тоже работают формулы) | встроенный Chromium |
 | doc, docx, rtf, odt, pdf, txt | pdf, docx, doc, rtf, odt, txt, html | Word (Windows) или LibreOffice |
 | xls, xlsx, xlsm, ods, csv | pdf, xlsx, xls, ods, csv, html | Excel (Windows) или LibreOffice |
 | ppt, pptx, odp | pdf, pptx, ppt, odp, mp4 (mp4 только с PowerPoint) | PowerPoint (Windows) или LibreOffice |
@@ -56,15 +56,15 @@ PDF и другие форматы. Ничего не отправляется �
 | Система | Файл |
 |---|---|
 | Windows 10/11 (64-бит) | `MultiConverter-…-windows-x64-setup.exe` (или переносной `.zip`) |
-| macOS, Apple Silicon (M1–M4) | `MultiConverter-…-macos-arm64.dmg` |
-| macOS, Intel | `MultiConverter-…-macos-x86_64.dmg` |
+| macOS 14+, Apple Silicon (M1–M4) | `MultiConverter-…-macos-arm64.dmg` |
+| macOS 14+, Intel | `MultiConverter-…-macos-x86_64.dmg` |
 | Ubuntu 22.04+, Debian 12+, Mint 21+ | `multiconverter_…_amd64.deb` → `sudo apt install ./multiconverter_*_amd64.deb` |
 | Другие Linux (x86_64, glibc 2.35+: Fedora 36+, openSUSE, Arch…) | `MultiConverter-…-x86_64.AppImage` (или `.tar.gz` с `install.sh` без sudo) |
 
 **Что ещё нужно**
 
-- Для PDF из кода, ноутбуков и Markdown — **Google Chrome, Microsoft Edge или Chromium**
-  (Edge в Windows уже есть; Safari и Firefox не подходят).
+- Для кода, ноутбуков, Markdown, HTML и картинок — ничего: PDF печатает **встроенный Chromium**
+  (Qt WebEngine), браузер не нужен.
 - Для Word, Excel и PowerPoint — **Microsoft Office** в Windows или
   [**LibreOffice**](https://ru.libreoffice.org/) на любой системе.
 
@@ -100,7 +100,7 @@ python app.py --cli ~/projects/my-app -t pdf --landscape  # из исходни�
 
 ## Сборка из исходников
 
-Нужен Python 3.9+.
+Нужен Python 3.10+ (на Mac — macOS 14 и новее: этого требует Qt WebEngine).
 
 ```bash
 git clone https://github.com/VladislavLytkin/MultiConverter.git

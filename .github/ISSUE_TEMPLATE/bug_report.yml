@@ -45,5 +45,5 @@ body:
     id: engines
     attributes:
       label: Output of `--cli --engines`
-      description: Shows which browser and office suite were found.
+      description: Shows which engines (built-in Chromium, Office, LibreOffice) were found.
       render: text

@@ -28,10 +28,10 @@ images → PDF and other formats. Nothing is uploaded anywhere.
 
 | From | To | Engine |
 |---|---|---|
-| Source code (~150 languages: py, js, ts, java, cpp, cs, go, rs, sql, json, yaml…) | PDF, HTML | Pygments + Chromium-based browser |
+| Source code (~150 languages: py, js, ts, java, cpp, cs, go, rs, sql, json, yaml…) | PDF, HTML | Pygments + built-in Chromium |
 | **A whole project folder** | one PDF/HTML: cover page with the file tree, table of contents, bookmarks, every file on a new page; respects `.gitignore` | same |
 | Jupyter `.ipynb` | PDF, HTML with cell outputs, plots, pandas tables and **formulas** | same + KaTeX |
-| Markdown, HTML, SVG | PDF (formulas work in Markdown too) | Edge / Chrome / Chromium |
+| Markdown, HTML, SVG | PDF (formulas work in Markdown too) | built-in Chromium |
 | doc, docx, rtf, odt, pdf, txt | pdf, docx, doc, rtf, odt, txt, html | Microsoft Word (Windows) or LibreOffice |
 | xls, xlsx, xlsm, ods, csv | pdf, xlsx, xls, ods, csv, html | Microsoft Excel (Windows) or LibreOffice |
 | ppt, pptx, odp | pdf, pptx, ppt, odp, mp4 (mp4 with PowerPoint only) | Microsoft PowerPoint (Windows) or LibreOffice |
@@ -62,15 +62,15 @@ Get the installer for your system from the
 | System | File |
 |---|---|
 | Windows 10/11 (64-bit) | `MultiConverter-…-windows-x64-setup.exe` (or the portable `.zip`) |
-| macOS, Apple Silicon | `MultiConverter-…-macos-arm64.dmg` |
-| macOS, Intel | `MultiConverter-…-macos-x86_64.dmg` |
+| macOS 14+, Apple Silicon | `MultiConverter-…-macos-arm64.dmg` |
+| macOS 14+, Intel | `MultiConverter-…-macos-x86_64.dmg` |
 | Ubuntu 22.04+, Debian 12+, Mint 21+ | `multiconverter_…_amd64.deb` → `sudo apt install ./multiconverter_*_amd64.deb` |
 | Other Linux (x86_64, glibc 2.35+: Fedora 36+, openSUSE, Arch…) | `MultiConverter-…-x86_64.AppImage` (or the `.tar.gz` with a no-sudo `install.sh`) |
 
 **What else you need**
 
-- For PDF from code, notebooks and Markdown: **Google Chrome, Microsoft Edge or Chromium**
-  (Edge is already part of Windows; Safari and Firefox are not supported).
+- Nothing for code, notebooks, Markdown, HTML and images: PDF is printed by a **built-in
+  Chromium** (Qt WebEngine), so no browser is required.
 - For Word, Excel and PowerPoint files: **Microsoft Office** on Windows, or
   [**LibreOffice**](https://www.libreoffice.org/) on any system.
 
@@ -100,12 +100,12 @@ python app.py --cli ~/projects/my-app -t pdf --landscape --theme github-dark    
 --merge-to all.pdf                         merge all inputs into one PDF
 --compress-level 1|2|3                     for -t pdf-small: lossless, medium, strong
 --list                                     show what an input can be converted to
---engines                                  show which browsers / office suites were found
+--engines                                  show which engines were found (built-in Chromium, Office…)
 ```
 
 ## Build from source
 
-Requires Python 3.9+.
+Requires Python 3.10+ (on macOS: macOS 14+, as required by Qt WebEngine).
 
 ```bash
 git clone https://github.com/VladislavLytkin/MultiConverter.git

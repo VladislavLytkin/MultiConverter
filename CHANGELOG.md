@@ -6,9 +6,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-10
+## [0.4.0] - 2026-12-14
 
 First public release with ready-made installers.
+
+### Changed
+- **No browser needed anymore.** PDF from code, project folders, Markdown, notebooks, HTML
+  and SVG is printed by a built-in Chromium (Qt WebEngine) that ships with the app.
+  Edge, Chrome, Chromium or Brave are no longer required (on macOS PDF used to need Chrome).
+- HEIC photos are read with pi-heif instead of pillow-heif: no GPL x265 encoder in the
+  installers. AVIF is read by Pillow itself (11.3+).
+- Smaller installers: the unused Qt QML/Quick stack and Chromium UI translations other than
+  English and Russian are left out; macOS builds contain only their own CPU architecture.
+- Requires Python 3.10+ and, for macOS builds, macOS 14 Sonoma or newer (Qt 6.12).
 
 ### Added
 - Installers for every platform, built automatically by GitHub Actions:
@@ -18,9 +28,15 @@ First public release with ready-made installers.
 - Release builds use locked, hash-verified dependencies and GitHub Actions pinned to commits.
 - Automated tests and checks on Windows, macOS and Linux for every change.
 - MIT license, contribution guide, issue templates.
+- PDF bookmarks from the document headings, also for whole project folders.
+- License texts of all bundled components in the `licenses` folder inside the app.
+- Local build scripts remove temporary files (~1 GB) and installers of older versions.
 
 ### Fixed
 - PDF compression works with pypdf 7 (renamed deduplication options).
+
+### Removed
+- Browser detection and control (`MCONV_BROWSER`, websocket-client).
 
 ## [0.3.1] - 2026-12-09
 

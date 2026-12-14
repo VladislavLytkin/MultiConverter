@@ -9,7 +9,7 @@ Open an [issue](https://github.com/VladislavLytkin/MultiConverter/issues/new/cho
 - your system (Windows 11, macOS 15 on M2, Ubuntu 24.04…) and the MultiConverter version
   (*Справка → О программе*, or `--cli --version`);
 - what you converted and into which format, and the text from the status column or log;
-- the output of `--cli --engines` (which browser / office suite was found).
+- the output of `--cli --engines` (which engines were found).
 
 ## Development setup
 
@@ -23,7 +23,8 @@ python -m pytest               # tests
 python -m ruff check .         # lint
 ```
 
-Tests that need a browser or LibreOffice are skipped automatically when those are missing.
+PDF tests use the built-in Chromium from PySide6-WebEngine (in `requirements.txt`).
+Tests that need LibreOffice are skipped automatically when it is missing.
 
 Release builds install exact, hash-checked versions from `installer/requirements-build.txt`.
 After changing `requirements.txt`, regenerate it (needs [uv](https://docs.astral.sh/uv/)):
@@ -37,15 +38,16 @@ On Linux the GUI test needs `libxcb-cursor0` (`sudo apt install libxcb-cursor0`)
 ## Project layout
 
 ```
-app.py                      entry point (GUI / --cli / --register-shell)
+app.py                      entry point (GUI / --cli / --register-shell / --render-pdf)
 multiconverter/
   core/registry.py          format graph, finds a conversion chain, runs the steps
   core/formats.py           file extensions and format names
-  core/engines.py           finds Edge / Chrome / LibreOffice / Office, validates executables
+  core/engines.py           reports engines; finds LibreOffice / Office, validates executables
   core/pdf_tools.py         PDF compression and merging
   core/jobs.py              a conversion job and its output file name
   converters/code_html.py   code, notebooks, Markdown and project folders → HTML
-  converters/html_pdf.py    HTML → PDF through a Chromium browser (DevTools protocol)
+  converters/html_pdf.py    HTML → PDF with the built-in Chromium, PDF bookmarks from headings
+  webengine_worker.py       renderer process (Qt WebEngine): waits for formulas/fonts, prints
   converters/mathtex.py     formulas with bundled KaTeX
   converters/libreoffice.py office documents via LibreOffice
   converters/office.py      Word / Excel / PowerPoint via COM (Windows)
@@ -57,6 +59,7 @@ installer/
   MultiConverter.iss        Windows installer (Inno Setup)
   dmg_settings.py           macOS disk image layout (dmgbuild)
   make_artwork.py           installer images
+  collect_licenses.py       license texts → licenses/ inside the app
 tests/                      pytest smoke tests
 ```
 
