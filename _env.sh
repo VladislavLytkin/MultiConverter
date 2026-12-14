@@ -22,11 +22,11 @@ if [ ! -x "$MC_PY" ]; then
   MC_SYS_PY=""
   for c in python3.13 python3.12 python3.11 python3.10 python3 python; do
     if command -v "$c" >/dev/null 2>&1 &&
-       "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then
+       "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
       MC_SYS_PY="$(command -v "$c")"; break
     fi
   done
-  [ -n "$MC_SYS_PY" ] || mc_fail "нужен Python 3.9 или новее (Ubuntu: sudo apt install python3; macOS: python.org или brew install python)"
+  [ -n "$MC_SYS_PY" ] || mc_fail "нужен Python 3.10 или новее (Ubuntu: sudo apt install python3; macOS: python.org или brew install python)"
   mc_say "Создаю окружение Python: $MC_VENV"
   "$MC_SYS_PY" -m venv "$MC_VENV" >>"$MC_LOG" 2>&1 ||
     mc_fail "не создаётся окружение Python (Ubuntu/Debian: sudo apt install python3-venv)"

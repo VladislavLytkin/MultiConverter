@@ -3,6 +3,7 @@ chcp 65001 >nul
 setlocal
 rem Собрать установщик MultiConverter-Setup-<версия>.exe — для другого компьютера.
 rem Программа на ЭТОМ компьютере не меняется.
+rem С переменной MC_CI=1 ничего не открывает и не ждёт нажатия клавиш.
 set "MC_LOG=%~dp0installer.log"
 echo Сборка установщика %date% %time% > "%MC_LOG%"
 echo [MultiConverter] Подробный журнал: %MC_LOG%
@@ -32,10 +33,19 @@ if errorlevel 1 goto fail
 set "SETUP=%~dp0MultiConverter-Setup-%MC_VER%.exe"
 if not exist "%SETUP%" goto fail
 
+rem Копия программы для упаковки уже внутри установщика — сама она больше не нужна.
+rem Установщики прошлых версий из папки проекта тоже убираем.
+if exist "%LOCALAPPDATA%\MultiConverter-dev\dist" rd /s /q "%LOCALAPPDATA%\MultiConverter-dev\dist" >nul 2>nul
+for %%F in ("%~dp0MultiConverter-Setup-*.exe") do if /I not "%%~nxF"=="MultiConverter-Setup-%MC_VER%.exe" (
+    del /q "%%~F" >nul 2>nul
+    echo [MultiConverter] Удалил старый установщик: %%~nxF
+)
+
 echo.
 echo [MultiConverter] Готово: %SETUP%
 echo Этот один файл можно переписать на флешку или отправить — на другом компьютере
 echo достаточно его запустить. Python и прочее там не нужны.
+if defined MC_CI exit /b 0
 explorer /select,"%SETUP%"
 timeout /t 20
 exit /b 0
@@ -52,5 +62,5 @@ exit /b 0
 echo.
 echo [MultiConverter] Установщик собрать не удалось. Последние строки журнала:
 powershell -NoProfile -Command "Get-Content -LiteralPath $env:MC_LOG -Tail 25 -Encoding UTF8"
-pause
+if not defined MC_CI pause
 exit /b 1

@@ -12,3 +12,8 @@ release/
 # tool caches
 .pytest_cache/
 .ruff_cache/
+# system and editor files
+.DS_Store
+*.part
+.venv/
+venv/

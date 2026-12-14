@@ -67,10 +67,6 @@ if command -v ldconfig >/dev/null 2>&1 && ! ldconfig -p 2>/dev/null | grep -q "l
     echo "[!] Для окна программы может понадобиться библиотека: sudo apt install libxcb-cursor0"
   fi
 fi
-if ! command -v google-chrome >/dev/null 2>&1 && ! command -v chromium >/dev/null 2>&1 &&
-   ! command -v chromium-browser >/dev/null 2>&1 && ! command -v microsoft-edge >/dev/null 2>&1; then
-  echo "[!] Для PDF из кода и ноутбуков нужен Chrome, Chromium или Edge (например: sudo snap install chromium)"
-fi
 if ! command -v soffice >/dev/null 2>&1; then
   echo "[!] Для документов Word/Excel/PowerPoint поставь LibreOffice: sudo apt install libreoffice"
 fi
