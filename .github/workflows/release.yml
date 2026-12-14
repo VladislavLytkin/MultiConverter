@@ -58,7 +58,10 @@ jobs:
 
       - name: System packages (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libxcb-cursor0 libxkbcommon-x11-0 libegl1 desktop-file-utils
+        # Qt WebEngine (built-in Chromium) needs these at build time so PyInstaller can bundle them
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libxcb-cursor0 libxkbcommon-x11-0 libegl1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libgbm1 libxcb-dri3-0 libdrm2 libasound2 desktop-file-utils
 
       - name: Inno Setup (Windows)
         if: runner.os == 'Windows'

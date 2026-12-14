@@ -1,33 +1,16 @@
-"""Поиск внешних движков на компьютере: браузер (Edge/Chrome/Chromium), Microsoft Office,
-LibreOffice. Работает в Windows, macOS и Linux."""
+"""Какие движки есть на компьютере: встроенный Chromium (Qt WebEngine, входит в программу),
+а также необязательные Microsoft Office и LibreOffice. Работает в Windows, macOS и Linux."""
 from __future__ import annotations
 
 import os
 import shutil
 import sys
-import tempfile
 from functools import lru_cache
 from pathlib import Path
 
 IS_WINDOWS = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
 IS_LINUX = sys.platform.startswith("linux")
-
-
-def _app_path_from_registry(exe: str) -> str | None:
-    if not IS_WINDOWS:
-        return None
-    import winreg
-    key = rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}"
-    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-        try:
-            with winreg.OpenKey(hive, key) as k:
-                val, _ = winreg.QueryValueEx(k, None)
-                if val and Path(val).exists():
-                    return val
-        except OSError:
-            continue
-    return None
 
 
 def _mac_apps(*bundles: tuple[str, str]) -> list[str]:
@@ -37,13 +20,6 @@ def _mac_apps(*bundles: tuple[str, str]) -> list[str]:
         for root in ("/Applications", str(Path.home() / "Applications")):
             out.append(f"{root}/{app}.app/Contents/MacOS/{exe}")
     return out
-
-
-def _is_snap(path: str) -> bool:
-    try:
-        return "/snap/" in str(Path(path).resolve()) or path.startswith("/snap/")
-    except OSError:
-        return False
 
 
 # Windows запускает .bat/.cmd через cmd.exe даже без shell=True, и тогда аргументы
@@ -68,60 +44,6 @@ def checked_executable(path: str | None, what: str) -> str:
     if not is_safe_executable(path):
         raise ValueError(f"{what}: недопустимый путь к программе ({path!r})")
     return str(Path(path))
-
-
-@lru_cache(maxsize=1)
-def find_browser() -> str | None:
-    """Браузер на движке Chromium для HTML → PDF.
-    Windows: Edge (есть всегда) → Chrome. macOS: Chrome → Edge → Chromium → Brave.
-    Linux: Chrome/Edge/Chromium из пакетов, а Chromium из snap — в последнюю очередь.
-    Переменная окружения MCONV_BROWSER позволяет указать свой путь."""
-    env = os.environ.get("MCONV_BROWSER")
-    if env and is_safe_executable(env):
-        return env
-    candidates: list[str | None] = []
-    if IS_WINDOWS:
-        pf86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
-        pf = os.environ.get("ProgramFiles", r"C:\Program Files")
-        local = os.environ.get("LOCALAPPDATA", "")
-        candidates += [
-            _app_path_from_registry("msedge.exe"),
-            rf"{pf86}\Microsoft\Edge\Application\msedge.exe",
-            rf"{pf}\Microsoft\Edge\Application\msedge.exe",
-            _app_path_from_registry("chrome.exe"),
-            rf"{pf}\Google\Chrome\Application\chrome.exe",
-            rf"{local}\Google\Chrome\Application\chrome.exe",
-        ]
-    elif IS_MAC:
-        candidates += _mac_apps(("Google Chrome", "Google Chrome"),
-                                ("Microsoft Edge", "Microsoft Edge"),
-                                ("Chromium", "Chromium"),
-                                ("Brave Browser", "Brave Browser"),
-                                ("Google Chrome Canary", "Google Chrome Canary"),
-                                ("Vivaldi", "Vivaldi"))
-        # Программа, запущенная из Finder, не видит PATH из терминала — Homebrew ищем явно
-        candidates += [f"{d}/chromium" for d in ("/opt/homebrew/bin", "/usr/local/bin")]
-    names = ("google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable",
-             "msedge", "chromium", "chromium-browser", "brave-browser")
-    found = [shutil.which(n) for n in names]
-    # Пакетные версии раньше snap: у snap-Chromium своя «песочница» с отдельной /tmp
-    candidates += [p for p in found if p and not _is_snap(p)]
-    candidates += [p for p in found if p and _is_snap(p)]
-    for c in candidates:
-        if c and Path(c).exists():
-            return c
-    return None
-
-
-def browser_scratch_dir(browser: str) -> Path:
-    """Папка для временных файлов, которую браузер точно может читать.
-    Snap-Chromium (Ubuntu) не видит общую /tmp — ему нужна папка в ~/snap/<имя>/common."""
-    if IS_LINUX and _is_snap(browser):
-        name = Path(browser).name.replace("-browser", "")
-        base = Path.home() / "snap" / name / "common" / "multiconverter"
-        base.mkdir(parents=True, exist_ok=True)
-        return base
-    return Path(tempfile.gettempdir())
 
 
 @lru_cache(maxsize=None)
@@ -165,10 +87,9 @@ def find_libreoffice() -> str | None:
 
 def engines_report() -> list[tuple[str, bool, str]]:
     """Список движков для окна «Найденные движки»: (название, найден, подробность)."""
-    browser = find_browser()
-    missing = ("не найден — поставь Google Chrome (Safari и Firefox не подходят)" if IS_MAC
-               else "Edge/Chrome/Chromium не найден")
-    rows = [("Браузер для HTML → PDF", bool(browser), browser or missing)]
+    from ..converters.html_pdf import webengine_available, webengine_version
+    rows = [("Встроенный Chromium (код, Markdown, Jupyter, HTML → PDF)", webengine_available(),
+             webengine_version() or "нет — pip install -r requirements.txt")]
     if IS_WINDOWS:
         for title, pid in (("Microsoft Word", "Word.Application"),
                            ("Microsoft Excel", "Excel.Application"),
@@ -179,8 +100,10 @@ def engines_report() -> list[tuple[str, bool, str]]:
     rows.append(("LibreOffice (документы Office)", bool(lo),
                  lo or ("не обязателен, есть MS Office" if IS_WINDOWS else "не найден — поставь LibreOffice")))
     try:
-        import pillow_heif  # noqa: F401
-        rows.append(("HEIC/AVIF (pillow-heif)", True, "установлен"))
+        from ..converters.images import HEIF
+        if not HEIF:
+            raise ImportError
+        rows.append(("Фото HEIC с iPhone (pi-heif)", True, "установлен"))
     except ImportError:
-        rows.append(("HEIC/AVIF (pillow-heif)", False, "pip install pillow-heif"))
+        rows.append(("Фото HEIC с iPhone (pi-heif)", False, "pip install pi-heif"))
     return rows

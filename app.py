@@ -7,6 +7,7 @@
   MultiConverter.exe --register-shell      — добавить пункты в контекстное меню
   MultiConverter.exe --unregister-shell    — убрать их
   python app.py --cli main.py -t pdf       — режим командной строки (см. mc.bat)
+  MultiConverter.exe --render-pdf job.json — служебный: встроенный Chromium печатает HTML в PDF
 """
 from __future__ import annotations
 
@@ -16,6 +17,10 @@ from pathlib import Path
 
 def main() -> int:
     argv = sys.argv[1:]
+    if argv and argv[0] == "--render-pdf":
+        # Служебный режим: программа запускает сама себя, чтобы напечатать HTML в PDF
+        from multiconverter.webengine_worker import main as worker_main
+        return worker_main(argv[1:])
     if argv and argv[0] == "--cli":
         from multiconverter.cli import main as cli_main
         return cli_main(argv[1:])

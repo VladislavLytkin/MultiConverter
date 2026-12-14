@@ -1,59 +1,55 @@
-"""HTML → PDF через браузер на движке Chromium: Edge в Windows (он там уже есть),
-Google Chrome / Edge / Chromium / Brave на macOS и Linux.
+"""HTML / SVG → PDF встроенным Chromium из Qt WebEngine — без Edge, Chrome и других программ.
 
-Основной способ — управлять Edge через DevTools-протокол (как Playwright/Puppeteer):
-  1) запускаем Edge в фоне с отдельным временным профилем;
-  2) открываем страницу и ждём, пока она загрузится вместе со шрифтами и картинками;
-  3) вызываем Page.printToPDF и забираем PDF потоком прямо из браузера.
-Так мы точно знаем, когда PDF готов, и получаем настоящую причину ошибки.
+Как это работает:
+  1) пишем задание во временный JSON;
+  2) запускаем самого себя в режиме рендерера (multiconverter/webengine_worker.py): он
+     открывает страницу, ждёт формулы KaTeX, шрифты и картинки и печатает PDF;
+  3) по заголовкам страницы добавляем в PDF закладки (Qt сам их не делает).
 
-Запасной способ — старый `msedge --print-to-pdf`; он используется, только если
-DevTools не завёлся, и умеет подождать файл, который Edge дописывает уже после выхода.
+Отдельный процесс нужен потому, что Qt WebEngine живёт только в главном потоке своего
+приложения, а конвертации идут параллельно в фоне и в режиме командной строки.
 """
 from __future__ import annotations
 
-import base64
+import importlib.util
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from pathlib import Path
 
-from ..core.engines import browser_scratch_dir, checked_executable, find_browser
 from ..core.registry import ConversionError, Converter
 
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
-COMMON_FLAGS = [
-    "--headless=new",
-    "--disable-gpu",
-    "--no-first-run",
-    "--no-default-browser-check",
-    "--disable-extensions",
-    "--disable-sync",
-    "--disable-background-networking",
-    "--disable-component-update",
-    "--disable-features=msEdgeSidebarV2,EdgeCollections,msEdgeStartupBoost,"
-    "msImplicitSignin,msEdgeShopping",
-    "--mute-audio",
-]
-if sys.platform == "darwin":
-    # macOS: не обращаться к «Связке ключей», иначе фоновый Chrome может спросить её пароль
-    COMMON_FLAGS += ["--use-mock-keychain", "--password-store=basic"]
-
-if sys.platform == "win32":
-    NO_BROWSER = "Не найден Microsoft Edge или Google Chrome"
-elif sys.platform == "darwin":
-    NO_BROWSER = ("Не найден Google Chrome (подойдут также Edge, Chromium, Brave). "
-                  "Safari и Firefox не годятся — поставь Chrome: google.com/chrome")
-else:
-    NO_BROWSER = "Не найден Google Chrome, Chromium или Microsoft Edge"
-
 LOAD_TIMEOUT = 120      # сколько ждать загрузки страницы (потом печатаем что есть)
 PRINT_TIMEOUT = 900     # сколько ждать сам PDF (огромные проекты/ноутбуки)
+MARGINS_MM = (12, 11, 14, 11)   # как в @page из html_common.page_css: сверху, справа, снизу, слева
+
+NO_ENGINE = ("Нет встроенного движка PDF (Qt WebEngine). Переустанови программу "
+             "или в исходниках выполни: pip install -r requirements.txt")
+
+
+def webengine_available() -> bool:
+    try:
+        return importlib.util.find_spec("PySide6.QtWebEngineCore") is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def webengine_version() -> str:
+    """Версия встроенного Chromium — для окна «Найденные движки». Модуль не загружаем."""
+    if not webengine_available():
+        return ""
+    try:
+        from importlib.metadata import version
+        return f"Qt WebEngine {version('PySide6-WebEngine')}"
+    except Exception:  # noqa: BLE001 — в собранной программе метаданных пакета может не быть
+        return "Qt WebEngine"
 
 
 def _kill_tree(proc: subprocess.Popen) -> None:
@@ -70,252 +66,229 @@ def _kill_tree(proc: subprocess.Popen) -> None:
         pass
 
 
-# --------------------------------------------------------------------- DevTools
-class _CDP:
-    """Минимальный клиент DevTools-протокола поверх одного websocket."""
+def _worker_command(job: Path, extra_env: dict | None = None) -> tuple[list[str], dict]:
+    """Команда запуска рендерера: собранная программа запускает сама себя с --render-pdf."""
+    env = {**os.environ, **(extra_env or {})}
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--render-pdf", str(job)], env
+    root = str(Path(__file__).resolve().parent.parent.parent)   # папка, где лежит пакет
+    env["PYTHONPATH"] = root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    return [sys.executable, "-m", "multiconverter.webengine_worker", str(job)], env
 
-    def __init__(self, ws_url: str):
-        import websocket   # пакет websocket-client
-        # suppress_origin: иначе Chromium 111+ отклоняет подключение (нужен --remote-allow-origins)
-        self.ws = websocket.create_connection(ws_url, timeout=30, suppress_origin=True,
-                                              http_no_proxy=["127.0.0.1", "localhost"])
-        self._id = 0
-        self.events: list[dict] = []
 
-    def call(self, method: str, params: dict | None = None, session: str | None = None,
-             timeout: float = 60) -> dict:
-        self._id += 1
-        msg_id = self._id
-        msg = {"id": msg_id, "method": method, "params": params or {}}
-        if session:
-            msg["sessionId"] = session
-        self.ws.send(json.dumps(msg))
-        deadline = time.monotonic() + timeout
-        while True:
-            left = deadline - time.monotonic()
-            if left <= 0:
-                raise TimeoutError(f"{method}: нет ответа за {timeout:.0f} с")
-            self.ws.settimeout(min(left, 30))
-            try:
-                data = json.loads(self.ws.recv())
-            except Exception as e:  # noqa: BLE001 — таймаут чтения: крутимся до дедлайна
-                if type(e).__name__ == "WebSocketTimeoutException":
-                    continue
-                raise
-            if data.get("id") == msg_id:
-                if "error" in data:
-                    raise RuntimeError(f"{method}: {data['error'].get('message')}")
-                return data.get("result", {})
-            if "method" in data:
-                self.events.append(data)
+def _attempts() -> list[tuple[str, dict]]:
+    """Варианты запуска рендерера по очереди: («экран» Qt, доп. переменные окружения).
+    offscreen — без окон и без значка в Dock. В Linux песочница Chromium может не запуститься
+    (Ubuntu 23.10+ ограничивает её через AppArmor) — тогда повторяем без неё: страница
+    собрана самой программой из файлов пользователя. В конце — обычный режим Qt."""
+    forced = os.environ.get("MCONV_QPA")
+    if forced:
+        return [(forced, {})]
+    out = [("offscreen", {})]
+    if sys.platform.startswith("linux") and not os.environ.get("QTWEBENGINE_DISABLE_SANDBOX"):
+        out.append(("offscreen", {"QTWEBENGINE_DISABLE_SANDBOX": "1"}))
+    out.append(("", {}))
+    return out
 
-    def wait_event(self, name: str, session: str | None, timeout: float) -> bool:
-        deadline = time.monotonic() + timeout
-        while True:
-            for i, ev in enumerate(self.events):
-                if ev.get("method") == name and (session is None or ev.get("sessionId") == session):
-                    del self.events[: i + 1]
-                    return True
-            left = deadline - time.monotonic()
-            if left <= 0:
-                return False
-            self.ws.settimeout(min(left, 5))
-            try:
-                data = json.loads(self.ws.recv())
-            except Exception as e:  # noqa: BLE001
-                if type(e).__name__ == "WebSocketTimeoutException":
-                    continue
-                raise
-            if "method" in data:
-                self.events.append(data)
 
-    def close(self):
+def _run_worker(cfg: dict, work: Path, progress, extra_env: dict | None = None) -> dict:
+    job = work / "job.json"
+    status = Path(cfg["status"])
+    job.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+    cmd, env = _worker_command(job, extra_env)
+    status.unlink(missing_ok=True)
+    with (work / "worker.log").open("w+b") as log:
+        proc = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                shell=False, creationflags=CREATE_NO_WINDOW)
         try:
-            self.ws.close()
-        except Exception:  # noqa: BLE001
-            pass
-
-
-def _wait_port(profile: Path, proc: subprocess.Popen, timeout: float = 40) -> int:
-    """Edge пишет выбранный порт в <профиль>/DevToolsActivePort."""
-    f = profile / "DevToolsActivePort"
-    deadline = time.monotonic() + timeout
-    exited_at = None
-    while time.monotonic() < deadline:
-        # Процесс-«запускатель» Edge может выйти сразу, передав работу дочернему:
-        # даём тому ещё 15 с, но не ждём впустую все 40 с, если браузер просто упал.
-        if exited_at is None and proc.poll() is not None:
-            exited_at = time.monotonic()
-        if exited_at is not None and time.monotonic() - exited_at > 15:
-            break
-        if f.exists():
-            try:
-                port = int(f.read_text().splitlines()[0])
-                if port:
-                    return port
-            except (ValueError, IndexError, OSError):
-                pass
-        time.sleep(0.1)
-    state = "завершился" if proc.poll() is not None else "не ответил"
-    raise RuntimeError(f"браузер {state} при запуске (нет DevToolsActivePort)")
-
-
-def _browser_visible_copy(browser: str, src: Path, work: Path) -> Path:
-    """Snap-Chromium не видит /tmp — кладём HTML в папку, доступную браузеру."""
-    if browser_scratch_dir(browser) == Path(tempfile.gettempdir()):
-        return src
-    copy = work / ("page" + src.suffix)
-    shutil.copyfile(src, copy)
-    return copy
-
-
-def _print_via_devtools(browser: str, src: Path, dst: Path, progress) -> Path:
-    browser = checked_executable(browser, "браузер")
-    profile = Path(tempfile.mkdtemp(prefix="mconv_edge_", dir=browser_scratch_dir(browser)))
-    src = _browser_visible_copy(browser, src, profile)
-    log = tempfile.TemporaryFile()
-    proc = subprocess.Popen(
-        [browser, *COMMON_FLAGS, "--remote-debugging-port=0",
-         f"--user-data-dir={profile}", "about:blank"],
-        stdout=subprocess.DEVNULL, stderr=log, stdin=subprocess.DEVNULL,
-        shell=False, creationflags=CREATE_NO_WINDOW)
-    cdp = None
-    try:
-        port = _wait_port(profile, proc)
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # мимо системного прокси
-        info = json.loads(opener.open(f"http://127.0.0.1:{port}/json/version", timeout=10).read())
-        cdp = _CDP(info["webSocketDebuggerUrl"])
-
-        target = cdp.call("Target.createTarget", {"url": "about:blank"})["targetId"]
-        session = cdp.call("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
-        cdp.call("Page.enable", session=session)
-        cdp.call("Page.navigate", {"url": src.resolve().as_uri()}, session=session, timeout=60)
-        if not cdp.wait_event("Page.loadEventFired", session, LOAD_TIMEOUT):
-            progress(f"Страница грузится дольше {LOAD_TIMEOUT} с — печатаю, что успело загрузиться")
-        # Дождаться веб-шрифтов и декодирования картинок
-        try:
-            cdp.call("Runtime.evaluate", {
-                "expression": "Promise.all([document.fonts.ready, ...Array.from(document.images)"
-                              ".map(i => i.decode().catch(() => null))]).then(() => true)",
-                "awaitPromise": True, "returnByValue": True}, session=session, timeout=60)
-        except (TimeoutError, RuntimeError):
-            pass
-
-        params = {
-            "printBackground": True,
-            "preferCSSPageSize": True,
-            "displayHeaderFooter": False,
-            "generateDocumentOutline": True,   # закладки PDF из заголовков
-            "generateTaggedPDF": True,
-            "transferMode": "ReturnAsStream",
-        }
-        try:
-            res = cdp.call("Page.printToPDF", params, session=session, timeout=PRINT_TIMEOUT)
-        except RuntimeError:
-            # Старый Edge не знает новых параметров — печатаем без закладок
-            for k in ("generateDocumentOutline", "generateTaggedPDF"):
-                params.pop(k, None)
-            res = cdp.call("Page.printToPDF", params, session=session, timeout=PRINT_TIMEOUT)
-
-        part = dst.with_name(dst.name + ".part")
-        with part.open("wb") as out:
-            if res.get("stream"):
-                handle = res["stream"]
-                while True:
-                    chunk = cdp.call("IO.read", {"handle": handle, "size": 4 << 20},
-                                     session=session, timeout=120)
-                    data = chunk.get("data", "")
-                    out.write(base64.b64decode(data) if chunk.get("base64Encoded") else data.encode("latin-1"))
-                    if chunk.get("eof"):
-                        break
-                cdp.call("IO.close", {"handle": handle}, session=session)
-            else:
-                out.write(base64.b64decode(res["data"]))
-        if part.stat().st_size == 0:
-            part.unlink()
-            raise RuntimeError("браузер вернул пустой PDF")
-        part.replace(dst)
-        try:
-            cdp.call("Browser.close", timeout=10)
-        except Exception:  # noqa: BLE001
-            pass
-        return dst
-    finally:
-        if cdp:
-            cdp.close()
-        try:
-            proc.wait(5)
+            proc.wait(LOAD_TIMEOUT + PRINT_TIMEOUT + 60)
         except subprocess.TimeoutExpired:
-            pass
-        _kill_tree(proc)
-        log.close()
-        shutil.rmtree(profile, ignore_errors=True)
+            _kill_tree(proc)
+            raise ConversionError(f"Встроенный Chromium не уложился в {LOAD_TIMEOUT + PRINT_TIMEOUT} с")
+        finally:
+            _kill_tree(proc)
+        if status.exists():
+            return json.loads(status.read_text(encoding="utf-8"))
+        log.seek(0)
+        tail = log.read().decode("utf-8", "replace").strip().splitlines()[-6:]
+    return {"ok": False, "crashed": True,
+            "error": f"рендерер завершился с кодом {proc.returncode}. " + " | ".join(tail)}
 
 
-# --------------------------------------------------------------------- запасной способ
-def _print_via_cli(browser: str, src: Path, dst: Path, timeout: int = 900) -> Path:
-    browser = checked_executable(browser, "браузер")
-    profile = Path(tempfile.mkdtemp(prefix="mconv_edge_", dir=browser_scratch_dir(browser)))
-    src = _browser_visible_copy(browser, src, profile)
-    out = profile / "out.pdf"       # пишем туда, куда браузеру точно можно, потом переносим
-    final_dst, dst = dst, out
-    cmd = [browser, *COMMON_FLAGS, f"--user-data-dir={profile / 'p'}",
-           "--no-pdf-header-footer", "--print-to-pdf-no-header",
-           "--generate-pdf-document-outline", "--run-all-compositor-stages-before-draw",
-           "--virtual-time-budget=10000", f"--print-to-pdf={dst}", src.resolve().as_uri()]
-    try:
-        proc = subprocess.run(cmd, capture_output=True, timeout=timeout,
-                              shell=False, creationflags=CREATE_NO_WINDOW)
-        # Edge в Windows иногда передаёт работу дочернему процессу и выходит раньше,
-        # чем допишет PDF: ждём, пока файл появится и перестанет расти.
-        deadline = time.monotonic() + 60
-        last = -1
-        while time.monotonic() < deadline:
-            size = dst.stat().st_size if dst.exists() else -1
-            if size > 0 and size == last:
-                shutil.move(str(dst), str(final_dst))
-                return final_dst
-            last = size
-            time.sleep(1)
-        err = proc.stderr.decode("utf-8", "replace").strip()[-600:]
-        raise RuntimeError(f"Браузер завершился (код {proc.returncode}), но PDF не появился. {err}")
-    except subprocess.TimeoutExpired as e:
-        raise RuntimeError(f"Браузер не уложился в {timeout} с") from e
-    finally:
-        shutil.rmtree(profile, ignore_errors=True)
-
-
-def html_to_pdf(src: Path, dst: Path, progress=lambda m: None) -> Path:
-    browser = find_browser()
-    if not browser:
-        raise ConversionError(NO_BROWSER)
-    try:
-        browser = checked_executable(browser, "браузер")
-    except ValueError as e:
-        raise ConversionError(str(e)) from e
+def html_to_pdf(src: Path, dst: Path, progress=lambda m: None, options: dict | None = None) -> Path:
+    if not webengine_available():
+        raise ConversionError(NO_ENGINE)
+    options = options or {}
     dst = dst.resolve()
     if dst.exists():
         dst.unlink()
+    work = Path(tempfile.mkdtemp(prefix="mconv_pdf_"))
     try:
-        return _print_via_devtools(browser, src, dst, progress)
-    except Exception as e:  # noqa: BLE001
-        first = f"{type(e).__name__}: {e}" if not isinstance(e, RuntimeError) else str(e)
-    progress(f"Основной способ не сработал ({first}) — пробую запасной")
+        base = {
+            "src": str(Path(src).resolve()),
+            "dst": str(dst),
+            "status": str(work / "status.json"),
+            "paper": options.get("paper", "A4"),
+            "landscape": bool(options.get("landscape", False)),
+            "margins_mm": MARGINS_MM,
+            "load_timeout": LOAD_TIMEOUT,
+            "print_timeout": PRINT_TIMEOUT,
+        }
+        errors = []
+        res: dict = {}
+        for platform, extra_env in _attempts():
+            res = _run_worker({**base, "platform": platform}, work, progress, extra_env)
+            if res.get("ok") or not res.get("crashed"):
+                break           # сработало или «честная» ошибка страницы — повторять незачем
+            mode = (platform or "обычный режим") + (" без песочницы" if extra_env else "")
+            errors.append(f"{mode}: {res.get('error')}")
+        if not res.get("ok"):
+            detail = "; ".join(errors) if res.get("crashed") else res.get("error", "")
+            raise ConversionError(f"Не удалось сделать PDF: {detail}")
+        for note in res.get("notes", []):
+            progress(note.capitalize())
+        if not dst.exists() or dst.stat().st_size == 0:
+            raise ConversionError("Встроенный Chromium вернул пустой PDF")
+        if res.get("headings"):
+            try:
+                add_outline(dst, res["headings"])
+            except Exception as e:  # noqa: BLE001 — без закладок PDF всё равно годится
+                progress(f"Закладки не добавлены: {e}")
+        return dst
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+# --------------------------------------------------------------------- закладки
+_SPACES = re.compile(r"\s+")
+
+
+_INVISIBLE = {"\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u00ad"}
+
+
+def _skip(ch: str) -> bool:
+    return ch.isspace() or ch in _INVISIBLE
+
+
+def _compact(text: str) -> str:
+    """Текст без пробелов и переносов, в нижнем регистре. pdfium иногда отдаёт текст
+    страницы «по букве на строку», поэтому сравниваем без пробельных символов вообще."""
+    return "".join(ch for ch in text.lower() if not _skip(ch))
+
+
+def _needles(title: str, context: str) -> list[str]:
+    """Что искать: заголовок вместе с началом следующего текста (так он не спутается с той
+    же строкой в оглавлении), потом заголовок отдельно, потом его начало."""
+    t = _compact(title)
+    ctx = _compact(context)
+    out = []
+    # Чем короче контекст, тем меньше шанс, что его «перемешают» формулы или колонтитул
+    for k in (24, 12, 6):
+        if len(ctx) >= k or (ctx and k == 6):
+            out.append(t + ctx[:k])
+    out.append(t)
+    if len(t) > 32:
+        out.append(t[:32])
+    return [x for x in out if len(x) >= 2]
+
+
+def add_outline(pdf: Path, headings: list) -> int:
+    """Закладки PDF из заголовков h1–h6. Каждый заголовок ищем в тексте страниц по порядку,
+    начиная с места, где нашли предыдущий. Возвращает число добавленных закладок."""
+    import pypdfium2 as pdfium
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import Fit
+
+    data = pdf.read_bytes()
+    doc = pdfium.PdfDocument(data)          # из памяти — чтобы файл не был занят (Windows)
+    found: list[tuple[int, str, int, float]] = []   # уровень, заголовок, страница, y
     try:
-        return _print_via_cli(browser, src, dst)
-    except Exception as e:  # noqa: BLE001
-        raise ConversionError(f"Не удалось сделать PDF. DevTools: {first}. Запасной способ: {e}") from e
+        n = len(doc)
+        pages: dict[int, tuple] = {}
+
+        def page_info(i):
+            """(страница, textpage, высота, сжатый текст, индексы символов сжатого текста)."""
+            if i not in pages:
+                pg = doc[i]
+                tp = pg.get_textpage()
+                raw = tp.get_text_range()
+                chars, index = [], []
+                for k, ch in enumerate(raw):
+                    if not _skip(ch):
+                        low = ch.lower()
+                        chars.append(low)
+                        index.extend([k] * len(low))
+                pages[i] = (pg, tp, pg.get_height(), "".join(chars), index)
+            return pages[i]
+
+        cur_page, cur_pos = 0, -1
+        for item in headings:
+            try:
+                level, title = int(item[0]), str(item[1])
+                context = str(item[2]) if len(item) > 2 else ""
+            except (TypeError, ValueError, IndexError):
+                continue
+            hit = None
+            for needle in _needles(title, context):
+                for p in range(cur_page, min(n, cur_page + 50)):   # дальше 50 страниц не ищем
+                    text = page_info(p)[3]
+                    pos = text.find(needle, cur_pos + 1 if p == cur_page else 0)
+                    if pos >= 0:
+                        hit = (p, pos)
+                        break
+                if hit:
+                    break
+            if not hit:
+                continue
+            p, pos = hit
+            _pg, tp, height, _text, index = page_info(p)
+            try:
+                top = tp.get_charbox(index[pos])[3]
+            except Exception:  # noqa: BLE001
+                top = height
+            found.append((level, _SPACES.sub(" ", title).strip(), p, min(height, top + 6)))
+            cur_page, cur_pos = p, pos
+    finally:
+        for pg, tp, *_rest in pages.values():
+            tp.close()
+            pg.close()
+        doc.close()
+
+    if not found:
+        return 0
+    from io import BytesIO
+    writer = PdfWriter(clone_from=PdfReader(BytesIO(data)))
+    stack: list[tuple[int, object]] = []      # (уровень, закладка-родитель)
+    for level, title, page, top in found:
+        while stack and stack[-1][0] >= level:
+            stack.pop()
+        parent = stack[-1][1] if stack else None
+        item = writer.add_outline_item(title, page, parent=parent, fit=Fit.xyz(top=top))
+        stack.append((level, item))
+    part = pdf.with_name(pdf.name + ".part")
+    with part.open("wb") as f:
+        writer.write(f)
+    for _ in range(5):          # Windows: антивирус может на миг занять только что записанный файл
+        try:
+            part.replace(pdf)
+            break
+        except PermissionError:
+            time.sleep(0.3)
+    else:
+        part.unlink(missing_ok=True)
+        raise RuntimeError("файл занят другой программой")
+    return len(found)
 
 
 class HtmlToPdf(Converter):
-    name = "Edge → PDF" if sys.platform == "win32" else "Браузер → PDF"
+    name = "HTML → PDF"
     inputs = frozenset({"html", "svg"})
     outputs = frozenset({"pdf"})
-    requires = "Microsoft Edge или Google Chrome" if sys.platform == "win32" else "Google Chrome (или Edge, Chromium, Brave)"
+    requires = "встроенный движок Qt WebEngine (входит в программу)"
 
     def available(self) -> bool:
-        return find_browser() is not None
+        return webengine_available()
 
     def convert(self, src, dst, src_fmt, dst_fmt, options, progress):
-        progress("Рендер PDF в Edge…" if sys.platform == "win32" else "Рендер PDF в браузере…")
-        return html_to_pdf(src, dst, progress)
+        progress("Рендер PDF встроенным Chromium…")
+        return html_to_pdf(src, dst, progress, options)

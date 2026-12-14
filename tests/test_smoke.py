@@ -1,8 +1,9 @@
 """Smoke tests: the conversions people use most, run through the real CLI.
 
     python -m pytest -q
-Browser-based tests (code/Markdown/notebook -> PDF) are skipped when no Chromium-based
-browser is installed. LibreOffice tests are skipped without LibreOffice.
+PDF tests (code/Markdown/notebook/project -> PDF) use the built-in Chromium (Qt WebEngine)
+and are skipped only if PySide6-WebEngine is not installed. LibreOffice tests are skipped
+without LibreOffice.
 """
 from __future__ import annotations
 
@@ -18,10 +19,11 @@ sys.path.insert(0, str(ROOT))
 from multiconverter import __version__  # noqa: E402
 from multiconverter.cli import main as cli  # noqa: E402
 from multiconverter.converters import load_all  # noqa: E402
-from multiconverter.core.engines import find_browser, find_libreoffice, is_safe_executable  # noqa: E402
+from multiconverter.converters import html_pdf  # noqa: E402
+from multiconverter.core.engines import find_libreoffice, is_safe_executable  # noqa: E402
 from multiconverter.core.formats import detect  # noqa: E402
 
-needs_browser = pytest.mark.skipif(find_browser() is None, reason="no Chromium-based browser")
+needs_webengine = pytest.mark.skipif(not html_pdf.webengine_available(), reason="no PySide6-WebEngine")
 needs_libreoffice = pytest.mark.skipif(find_libreoffice() is None, reason="no LibreOffice")
 
 CODE = 'def привет(имя: str) -> str:\n    """Greeting."""\n    return f"Привет, {имя}!"\n'
@@ -129,17 +131,55 @@ def _pdf_text(path: Path) -> str:
     return "\n".join(page.extract_text() or "" for page in pypdf.PdfReader(path).pages)
 
 
-@needs_browser
+@needs_webengine
 @pytest.mark.parametrize("name, marker", [
     ("hello.py", "Greeting"),
     ("notes.md", "Notes"),
     ("nb.ipynb", "Title"),
     ("project", "main.py"),
 ])
-def test_to_pdf_with_browser(work: Path, name: str, marker: str):
+def test_to_pdf(work: Path, name: str, marker: str):
     assert convert(work / name, "-t", "pdf", "-o", work / "out") == 0
     pdf = work / "out" / (Path(name).stem + ".pdf")
     assert marker in _pdf_text(pdf)
+
+
+@needs_webengine
+def test_pdf_bookmarks_point_to_files_not_toc(work: Path):
+    """Project PDF: a bookmark per file, leading to the file itself, not to its line in the TOC."""
+    import pypdf
+    assert convert(work / "project", "-t", "pdf", "-o", work / "out") == 0
+    r = pypdf.PdfReader(work / "out" / "project.pdf")
+    pages = {o.title: r.get_destination_page_number(o) for o in r.outline if not isinstance(o, list)}
+    assert "src/main.py" in pages
+    assert "Greeting" in (r.pages[pages["src/main.py"]].extract_text() or "")
+
+
+@needs_webengine
+def test_display_formula_is_not_lost(work: Path):
+    """$$…$$ must survive printing without a window (it used to shrink to zero width)."""
+    assert convert(work / "notes.md", "-t", "pdf", "-o", work / "out") == 0
+    text = _pdf_text(work / "out" / "notes.pdf").replace(" ", "")
+    assert "∫" in text or "1 3" in text or "13" in text
+
+
+def test_renderer_retries_after_a_crash(monkeypatch, tmp_path: Path):
+    """If the renderer process dies (no sandbox, no display), the next way to start it is tried."""
+    calls = []
+
+    def fake_run(cfg, work, progress, extra_env=None):
+        calls.append((cfg["platform"], dict(extra_env or {})))
+        if len(calls) == 1:
+            return {"ok": False, "crashed": True, "error": "boom"}
+        Path(cfg["dst"]).write_bytes(b"%PDF-1.4 fake")
+        return {"ok": True, "notes": [], "headings": []}
+
+    monkeypatch.setattr(html_pdf, "webengine_available", lambda: True)
+    monkeypatch.setattr(html_pdf, "_run_worker", fake_run)
+    src = tmp_path / "a.html"
+    src.write_text("<h1>x</h1>", encoding="utf-8")
+    html_pdf.html_to_pdf(src, tmp_path / "a.pdf")
+    assert len(calls) == 2 and calls[0][0] == "offscreen"
 
 
 @needs_libreoffice

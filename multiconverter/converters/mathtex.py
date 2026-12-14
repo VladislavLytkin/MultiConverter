@@ -1,4 +1,4 @@
-"""Формулы LaTeX/KaTeX в Markdown и Jupyter → HTML, который Edge/Chrome рисует офлайн.
+"""Формулы LaTeX/KaTeX в Markdown и Jupyter → HTML, который встроенный Chromium рисует офлайн.
 
 Как это работает:
   1. До Markdown находим формулы ($…$, $$…$$, \\(…\\), \\[…\\], \\begin{align}…) и прячем
@@ -159,6 +159,7 @@ RENDER_JS = r"""
   var ds = document.querySelectorAll('.math-display');
   for (var j = 0; j < ds.length; j++) {
     var d = ds[j];
+    if (!d.clientWidth) continue;   // ширина неизвестна (нет окна) — не трогаем, иначе формула исчезнет
     for (var k = 0; k < 3 && d.scrollWidth > d.clientWidth + 1; k++) {
       var cur = parseFloat(getComputedStyle(d).fontSize);
       d.style.fontSize = (cur * d.clientWidth / d.scrollWidth * 0.98) + 'px';

@@ -1,4 +1,4 @@
-"""Код, Jupyter-ноутбуки, Markdown и целые папки-проекты → HTML (дальше Edge делает PDF)."""
+"""Код, Jupyter-ноутбуки, Markdown и целые папки-проекты → HTML (дальше встроенный Chromium делает PDF)."""
 from __future__ import annotations
 
 import html

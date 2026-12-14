@@ -1,16 +1,23 @@
-"""Картинки через Pillow (+ pillow-heif для HEIC с iPhone) и PDF → картинки через pdfium."""
+"""Картинки через Pillow (AVIF он читает сам, HEIC с iPhone — через pi-heif) и PDF → картинки через pdfium."""
 from __future__ import annotations
 
 
 from ..core.formats import IMAGE_IN, IMAGE_OUT
 from ..core.registry import ConversionError, Converter
 
+# pi-heif — только чтение HEIC (libheif + libde265, LGPL). pillow-heif умеет ещё и записывать,
+# но везёт кодировщик x265 под GPL, а записывать HEIC программа не умеет. Его берём, только
+# если pi-heif не установлен (например, в старом окружении).
 try:
-    import pillow_heif
-    pillow_heif.register_heif_opener()
-    HEIF = True
+    import pi_heif as _heif
 except ImportError:
-    HEIF = False
+    try:
+        import pillow_heif as _heif
+    except ImportError:
+        _heif = None
+if _heif is not None:
+    _heif.register_heif_opener()
+HEIF = _heif is not None
 
 PIL_FORMAT = {"png": "PNG", "jpg": "JPEG", "webp": "WEBP", "bmp": "BMP", "tiff": "TIFF",
               "ico": "ICO", "gif": "GIF", "pdf": "PDF"}
